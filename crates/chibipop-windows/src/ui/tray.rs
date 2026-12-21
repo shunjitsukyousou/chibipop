@@ -27,6 +27,7 @@ const ID_SETTINGS: u32 = 1001;
 const ID_SEARCH: u32 = 1004;
 const ID_QUIT: u32 = 1003;
 const ID_LOOKUP_LOG: u32 = 1005;
+const ID_LANGUAGE: u32 = 1006;
 const ID_PROFILE_BASE: u32 = 2000;
 
 /// The icon id. This process adds one icon only.
@@ -46,6 +47,8 @@ fn left_click_command(event: u32) -> Option<TrayCommand> {
 pub enum TrayCommand {
     OpenSettings,
     OpenSearch,
+    /// Switches between Japanese and Chinese.
+    SwitchLanguage,
     SetDefaultProfile(String),
     /// Opens the in-app Logs tab.
     ToggleLookupLog,
@@ -408,6 +411,7 @@ fn menu_command(profiles: &[TrayProfile], command: u32) -> Option<TrayCommand> {
     match command {
         ID_SETTINGS => Some(TrayCommand::OpenSettings),
         ID_SEARCH => Some(TrayCommand::OpenSearch),
+        ID_LANGUAGE => Some(TrayCommand::SwitchLanguage),
         ID_LOOKUP_LOG => Some(TrayCommand::ToggleLookupLog),
         ID_QUIT => Some(TrayCommand::Quit),
         value => profile_menu_command(profiles, value),
@@ -453,6 +457,13 @@ unsafe fn populate_menu(
     unsafe {
         AppendMenuW(hmenu, MF_STRING, ID_SEARCH as usize, w!("Dictionary search…"))
             .context("AppendMenuW Search")?;
+        AppendMenuW(
+            hmenu,
+            MF_STRING,
+            ID_LANGUAGE as usize,
+            w!("Switch language (Japanese / Chinese)"),
+        )
+        .context("AppendMenuW Language")?;
         AppendMenuW(hmenu, MF_SEPARATOR, 0, PCWSTR::null())
             .context("AppendMenuW profile separator")?;
         AppendMenuW(hmenu, MF_STRING | MF_GRAYED, 0, w!("Default profile"))

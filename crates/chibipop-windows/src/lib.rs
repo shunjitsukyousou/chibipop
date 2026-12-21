@@ -24,6 +24,8 @@ pub mod clipboard;
 #[cfg(windows)]
 pub mod diagnostics;
 #[cfg(windows)]
+pub mod foreground;
+#[cfg(windows)]
 pub mod input;
 #[cfg(windows)]
 pub mod lock;

@@ -1983,3 +1983,16 @@ mod tests {
         assert!(inner.pending_sentence.is_none());
     }
 }
+
+/// A program that has a visible window.
+#[derive(Debug, Clone, Serialize)]
+pub struct OpenAppDto {
+    pub name: String,
+    pub title: String,
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn list_open_apps() -> Vec<OpenAppDto> {
+    crate::foreground::open_apps().into_iter()
+        .map(|(name, title)| OpenAppDto { name, title }).collect()
+}

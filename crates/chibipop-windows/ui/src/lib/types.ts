@@ -31,10 +31,18 @@ export type BindAction =
   | 'sentence-search'
   | 'ocr-clipboard'
   | 'anki-add'
-  | 'static-region';
+  | 'static-region'
+  | 'switch-language';
 
 export interface ApplicationConfig {
   'background-on-close': boolean;
+  'only-in-apps': boolean;
+  apps: string[];
+}
+
+export interface OpenAppDto {
+  name: string;
+  title: string;
 }
 
 export interface TriggerConfig {

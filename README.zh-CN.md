@@ -131,7 +131,8 @@ chibipop 会读取指针周围的屏幕内容。插件还会以你的完整用�
 
 - **请把保存的截图视为私密内容。** Anki 卡片可以包含截图。chibipop 会在 `screenshots` 文件夹中保留一份副本，Anki 会再保留一份副本。
 - 只添加你信任的插件。插件是独立的程序。
-- chibipop 只在你点击 **Check for updates** 时使用互联网。在 Windows 上，它随后可以用新版本替换 `chibipop.exe`。
+- 如果你选择 **Google Lens** 作为文字读取器，chibipop 会把指针所在显示器的画面发送给 Google。
+- 除此之外，chibipop 只在你点击 **Check for updates** 时使用互联网。在 Windows 上，它随后可以用新版本替换 `chibipop.exe`。
 - chibipop 把 Anki 卡片发送到你自己电脑上的 AnkiConnect，地址是 `http://localhost:8765`，除非你修改地址。
 - chibipop 从不在首次运行时下载模型。
 

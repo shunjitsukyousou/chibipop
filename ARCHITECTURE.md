@@ -354,6 +354,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - The Windows Worker owns the OCR engine. Apply queues engine and enablement changes through
   the existing Worker reload command, replaces the engine on that thread, and drops the old
   plugin host before publishing active status.
+- `text::lens` is the only network OCR engine. A user must select it. Its `OcrEngine::reads_page`
+  returns true. `TextSource` then reads the full display with one call and keeps the lines.
+  The kept lines answer until a text-sized change occurs in the capture box around the pointer.
+  A page needs no growth, wrap probe, tile, or sentence tile.
 - A disabled selection and a failed plugin start use Windows OCR. A strike-disabled plugin
   shuts down its host before reporting unavailable, which closes its process tree.
 - The MeikiOCR adapter caps ONNX and OpenCV worker threads through `config.toml`.
@@ -429,6 +433,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   platform-interpreted field, and never a `[linux]` side table.
 - `application.background-on-close` is shared TOML state and defaults off.
   Windows Settings edits it in General. Linux preserves it without using it.
+- `application.only-in-apps` and `application.apps` gate screen lookup on Windows. The message loop
+  reads the focused program and withholds ticks, cursor moves, and lookup Bind presses.
+- `SwitchLanguage` changes `ocr.language` of the default profile on a separate thread. The dispatch
+  tick installs the result. A missing `per_language` list starts from the enabled terms.
 - The configuration uses no sentinel values. An unresolvable `popup.font` value falls
   back to the platform default font with a visible warning.
 - Each platform bin renders only the fields of its own platform. A save operation
@@ -523,6 +531,7 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `LookupEngine` tries 1 or 2 large-to-small kana substitutions per prefix span (`つやゆよ`
   and `ツヤユヨ`) as plain candidates.
 - Exact plain matches rank ahead of small-kana fallback matches.
+- Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path.
 
 ## Verification
 

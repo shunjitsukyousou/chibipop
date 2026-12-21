@@ -4,6 +4,8 @@ A plugin replaces the text reader of chibipop. chibipop sends the plugin a pictu
 
 Plugins work on Windows only. The Linux build always uses its bundled meikiocr engine.
 
+Google Lens is built in and is not a plugin. See [the guide](GUIDE.md#use-google-lens).
+
 Only plugins with the role `text-provider` do work today. The manifest also accepts `field-contributor`, but chibipop does not run that role.
 
 > A plugin is a separate program. It runs with your full user rights. Add only plugins that you trust.

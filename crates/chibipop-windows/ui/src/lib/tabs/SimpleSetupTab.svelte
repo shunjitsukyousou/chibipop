@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppFilterCard from '../components/AppFilterCard.svelte';
   import AnkiChoice from '../components/AnkiChoice.svelte';
   import {
     BIND_ACTIONS,
@@ -514,6 +515,8 @@
   </div>
 </section>
 
+<AppFilterCard {cfg} {onDirty} />
+
 <!-- 4. Text Recognition (OCR) -->
 <section class="section-card">
   <div class="section-header">
@@ -530,14 +533,21 @@
       <div class="field-control">
         <select bind:value={cfg.ocr.engine} onchange={onDirty}>
           <option value="builtin">Built-in (Windows OCR)</option>
+          <option value="google-lens">Google Lens (online, most accurate)</option>
           {#each enabledTextProviders as provider}
             <option value={provider.name}>{provider.name}</option>
           {/each}
-          {#if cfg.ocr.engine !== 'builtin' && !enabledTextProviders.some((p) => p.name === cfg.ocr.engine)}
+          {#if cfg.ocr.engine !== 'builtin' && cfg.ocr.engine !== 'google-lens' && !enabledTextProviders.some((p) => p.name === cfg.ocr.engine)}
             <option value={cfg.ocr.engine}>{cfg.ocr.engine} (unavailable)</option>
           {/if}
         </select>
       </div>
+      {#if cfg.ocr.engine === 'google-lens'}
+        <div class="inline-note">
+          Google Lens sends a picture of the whole display under the pointer to Google. Close private
+          windows, or limit lookup to your games under "Where to look up".
+        </div>
+      {/if}
     </div>
 
     <div class="stacked-field">

@@ -518,7 +518,8 @@ optional `profile`, and `enabled` state.
 The stable ID is the command target on Linux.
 
 Supported actions are `lookup`, `selected-text`, `search`,
-`sentence-search`, `ocr-clipboard`, `anki-add`, and `static-region`.
+`sentence-search`, `ocr-clipboard`, `anki-add`, `static-region`, and `switch-language`.
+`switch-language` works on Windows only and changes the default profile.
 Only `lookup` accepts `hold-key` or `toggle`.
 Other actions use `press`.
 Profile overrides are valid for the first five actions.
@@ -679,6 +680,8 @@ ranking_strategy = "best-rank"
 
 [application]
 background-on-close = false
+only-in-apps = false            # Windows: look up only in `apps`
+apps = []                       # executable names, such as "game.exe"
 
 [plugins]
 enabled = []

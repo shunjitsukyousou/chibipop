@@ -261,6 +261,22 @@ The fixed socket verbs remain supported. See the
   A Derived profile can override the complete language map.
   Without a list, the profile searches every enabled terms Dictionary.
 
+### Look up only in chosen programs
+
+**Windows only.** Turn on **Only in chosen programs** in **Quick Setup** or
+**Text recognition**. Then add your games. chibipop reads the screen only while
+one of these programs has focus. An empty list does not limit lookup.
+
+### Switch between Japanese and Chinese
+
+**Windows only.** Set **Switch language** on the **Shortcuts** tab, or use the
+tray menu. The switch changes the text language of the default profile.
+
+The first switch gives each language its own dictionary list. chibipop reads
+the language of a dictionary from its readings. It puts a dictionary with an
+unclear language in both lists. After that, the **Dictionaries** tab edits the
+list of the current language.
+
 ### Other ways to search
 
 #### Dictionary search
@@ -644,6 +660,20 @@ A replacement engine runs as a separate program, a plugin. chibipop sends
 it an image. For hover lookup, the plugin must return each word's text and
 position in that image. Text-only lines cannot produce a hover match.
 chibipop handles dictionary lookup, the popup, and the highlight.
+
+### Use Google Lens
+
+Google Lens is the most accurate reader. It reads Japanese and Chinese, and
+it needs an internet connection.
+
+1. Open **Text recognition** or **Quick Setup**.
+2. Set **Text reader** to **Google Lens**.
+3. Click **Apply**.
+
+chibipop sends a picture of the whole display under the pointer to Google.
+It sends a new picture only when the text near the pointer changes.
+After a failed request, chibipop waits 5 seconds. After a refused request, it
+waits 60 seconds. meikiocr stays available as the offline reader.
 
 ### Configure meikiocr
 

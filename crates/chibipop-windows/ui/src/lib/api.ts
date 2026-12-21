@@ -9,6 +9,7 @@ import type {
   MeikiocrProgressEvent,
   MeikiocrResultDto,
   OpenAnkiEditorEvent,
+  OpenAppDto,
   ProfileActionDto,
   ProgressEvent,
   RuntimeStatusDto,
@@ -32,6 +33,10 @@ import type {
 
 export function getInitialState(): Promise<SettingsStateDto> {
   return invoke<SettingsStateDto>('get_initial_state');
+}
+
+export function listOpenApps(): Promise<OpenAppDto[]> {
+  return invoke<OpenAppDto[]>('list_open_apps');
 }
 
 export function reloadFromDisk(): Promise<SettingsStateDto> {

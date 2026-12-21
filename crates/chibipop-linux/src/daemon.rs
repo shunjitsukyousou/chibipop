@@ -897,6 +897,9 @@ impl App {
             ),
             chibipop::config::BindAction::OcrClipboard => self.ocr_to_clipboard(session),
             chibipop::config::BindAction::AnkiAdd => self.feed(Event::AddRequested),
+            chibipop::config::BindAction::SwitchLanguage => {
+                self.log.diag("control: the language switch is available on Windows only");
+            }
             chibipop::config::BindAction::StaticRegion => {
                 let displayed = self.displayed_session();
                 if displayed.config().anki.sentence_mode == chibipop::config::SentenceMode::Static {

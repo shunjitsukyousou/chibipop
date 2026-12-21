@@ -672,6 +672,7 @@ fn runtime_status_labels(runtime: &OcrRuntime) -> (String, String) {
     let engine = match runtime.engine.as_str() {
         "" => "Not running".to_string(),
         "windows-ocr" => "Windows OCR".to_string(),
+        chibipop::text::lens::ENGINE => "Google Lens".to_string(),
         name => name.to_string(),
     };
     if !runtime.available {
@@ -1006,6 +1007,10 @@ pub fn run(
     // Defer OpenSettings to the message loop.
     let mut search_windows: Vec<crate::ui::search_window::SearchWindow> = Vec::new();
     let mut search_was_focused = false;
+    let mut focused_app = crate::foreground::FocusedApp::default();
+    let mut app_was_blocked = false;
+    let (language_tx, language_rx) = mpsc::channel::<Result<LanguageSwitch>>();
+    let mut language_pending = false;
     // An authorized add that waits for a region.
     // See `PendingShot`.
     let mut pending_shots = std::collections::VecDeque::<PendingShot>::new();
@@ -1224,6 +1229,18 @@ pub fn run(
         }
         search_was_focused = search_focused;
 
+        // An own window pauses lookup but keeps an open popup.
+        let app_blocked = cfg.application.only_in_apps && {
+            let focus = focused_app.update();
+            let blocked = !cfg.application.allows_app(focused_app.name());
+            if blocked && focus == crate::foreground::Focus::App && !app_was_blocked {
+                drive!(Event::DismissRequested);
+            }
+            app_was_blocked = blocked && focus == crate::foreground::Focus::App;
+            blocked
+        };
+        let lookup_off = search_focused || app_blocked;
+
         let _ = Hooks::take_back();
         if Hooks::take_escape() {
             if let Some(event) = route_escape(search_focused) {
@@ -1284,7 +1301,7 @@ pub fn run(
             let cursor_pos = cursor_now();
             for edge in Hooks::take_configured_binds() {
                 if edge.action == crate::config::BindAction::Lookup {
-                    if edge.down && !search_focused {
+                    if edge.down && !lookup_off {
                         let Some(bind) = catalog.config.binds.iter().find(|bind| {
                             bind.id == edge.id.as_ref()
                                 && bind.action == edge.action
@@ -1357,6 +1374,11 @@ pub fn run(
                 }
                 match action {
                     crate::config::BindAction::Lookup => {}
+                    crate::config::BindAction::SwitchLanguage => {
+                        if !std::mem::replace(&mut language_pending, true) {
+                            spawn_language_switch(config_path, &db_path, &language_tx);
+                        }
+                    }
                     crate::config::BindAction::Search
                     | crate::config::BindAction::SentenceSearch => {
                         capture_guard_prev_visible.set(false);
@@ -1542,7 +1564,24 @@ pub fn run(
                 });
             }
             poll_search_windows(&mut search_windows);
-            if !search_focused {
+            if let Ok(switched) = language_rx.try_recv() {
+                language_pending = false;
+                match switched {
+                    Ok(switch) => {
+                        let previous = cfg.clone();
+                        let previous_dicts = dicts.clone();
+                        let notice = switch.notice();
+                        drive!(Event::DismissRequested);
+                        install_runtime_catalog!(switch.config, previous, previous_dicts);
+                        settings_ipc.send(&DaemonToClient::ConfigUpdated);
+                        if let Some(t) = tray.as_ref() {
+                            t.notify("chibipop", &notice);
+                        }
+                    }
+                    Err(error) => eprintln!("chibipop: switching language failed: {error:#}"),
+                }
+            }
+            if !lookup_off {
                 drive!(Event::Tick { cursor: cursor_pos, button_h: 0 });
             }
 
@@ -1570,7 +1609,7 @@ pub fn run(
                     PhysPoint { x: i32::MIN, y: i32::MIN }
                 }
             });
-            if cursor.x != i32::MIN && !search_focused {
+            if cursor.x != i32::MIN && !lookup_off {
                 drive!(Event::CursorMoved { pos: cursor });
             }
 
@@ -2379,6 +2418,11 @@ pub fn run(
                         sentence: None,
                     });
                 }
+                TrayCommand::SwitchLanguage => {
+                    if !std::mem::replace(&mut language_pending, true) {
+                        spawn_language_switch(config_path, &db_path, &language_tx);
+                    }
+                }
                 TrayCommand::SetDefaultProfile(id) => {
                     let previous = cfg.clone();
                     let previous_dicts = dicts.clone();
@@ -2681,6 +2725,11 @@ fn open_ocr_backend(
 ) -> Result<OcrBackend> {
     match resolve_engine(ocr_engine, enabled) {
         EngineChoice::Builtin => open_builtin_backend(language, monitor),
+        EngineChoice::Lens => Ok(OcrBackend {
+            engine: Box::new(chibipop::text::lens::LensOcr::default()),
+            name: ocr_engine.to_string(),
+            language: language.to_string(),
+        }),
         EngineChoice::Plugin(name) => match spawn_plugin_engine(&name) {
             Ok(plugin) => {
                 let name = plugin.name.clone();
@@ -3893,6 +3942,68 @@ fn persist_screenshot_target(
         }
         _ => Ok(None),
     }
+}
+
+/// The saved result of one language switch.
+struct LanguageSwitch {
+    config: Config,
+    chinese: bool,
+    has_dictionary: bool,
+    reader_reads_it: bool,
+}
+
+impl LanguageSwitch {
+    fn notice(&self) -> String {
+        let mut text = if self.chinese { "Reading Chinese." } else { "Reading Japanese." }.to_string();
+        if !self.has_dictionary {
+            text.push_str(" No dictionary for this language is enabled. Add one in Settings.");
+        }
+        if !self.reader_reads_it {
+            text.push_str(" The text reader does not read it. Choose Google Lens in Settings.");
+        }
+        text
+    }
+}
+
+/// Switches the language of the default profile and saves it.
+fn switch_language(config_path: &Path, db_path: &Path) -> Result<LanguageSwitch> {
+    let known = if db_path.is_file() {
+        SqliteDictionary::open(db_path)?.chinese_dictionaries()?
+    } else {
+        std::collections::BTreeMap::new()
+    };
+    let id = crate::config::load_or_create(config_path)?.default_profile;
+    let mut result = None;
+    let config = update_profile_settings(config_path, &id, |settings| {
+        let tag = settings.switch_language(&known);
+        let has_dictionary = settings.dictionaries.per_language.get(&tag)
+            .is_some_and(|names| !names.is_empty());
+        let chinese = crate::config::is_chinese(&tag);
+        let reads = match settings.ocr.engine.as_str() {
+            "builtin" => recogniser_available(&tag),
+            "meikiocr" => !chinese,
+            _ => true,
+        };
+        result = Some((chinese, has_dictionary, reads));
+        true
+    })?;
+    let (config, (chinese, has_dictionary, reader_reads_it)) =
+        config.zip(result).context("the default profile no longer exists")?;
+    Ok(LanguageSwitch { config, chinese, has_dictionary, reader_reads_it })
+}
+
+/// Runs the switch away from the input hooks.
+/// The next dispatch tick installs the result.
+fn spawn_language_switch(
+    config_path: &Path,
+    db_path: &Path,
+    done: &mpsc::Sender<Result<LanguageSwitch>>,
+) {
+    let (config_path, db_path, done) =
+        (config_path.to_path_buf(), db_path.to_path_buf(), done.clone());
+    thread::spawn(move || {
+        let _ = done.send(switch_language(&config_path, &db_path));
+    });
 }
 
 /// Loads, validates, and saves the selected default profile.

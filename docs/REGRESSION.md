@@ -2407,6 +2407,19 @@ Restore the configuration.
 
 ---
 
+### 1.48 Chosen programs, language switch, and Google Lens - added 2026-12-21, not run
+
+1. Turn on **Only in chosen programs** and add one program. Focus it and hover text. The popup appears.
+2. Focus another program. The popup closes, and hover shows nothing.
+3. Set a **Switch language** shortcut. Press it with a Japanese and a Chinese dictionary installed.
+   A tray message names the language. Lookup uses only the dictionaries of that language.
+4. Press it again. The Japanese list is the same as before.
+5. Set **Text reader** to **Google Lens**. Hover several words on a still screen.
+   The log shows `reused=false` one time, then `reused=true`.
+6. Disconnect the network and change the text. The log shows one failed request, then a pause.
+
+---
+
 <a id="tier-2"></a>
 ## Manual tests, part 2 — real pointer and hotkeys (~5 min)
 

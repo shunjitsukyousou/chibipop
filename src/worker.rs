@@ -653,8 +653,7 @@ fn worker_main(
                         id,
                         dict,
                         &engine,
-                        &profile.dicts,
-                        profile.session.present_config(),
+                        profile,
                         &text,
                     )
                 }
@@ -839,7 +838,8 @@ fn present_lookup(
     let text = &resolved.span.text[resolved.span.cursor_byte_offset..];
     let lookup_started = Instant::now();
     let enabled = EnabledDictionary::new(dict, &state.dicts, state.session.present_config());
-    let hits = match engine.run(&enabled, text) {
+    let chinese = crate::config::is_chinese(&state.language);
+    let hits = match engine.run_for(&enabled, text, chinese) {
         Ok(hits) => {
             if let Some(id) = log.request_id {
                 let elapsed_ms = lookup_started.elapsed().as_secs_f64() * 1000.0;
@@ -932,13 +932,15 @@ fn resolve_drilldown(
     id: RequestId,
     dict: &dyn Dictionary,
     engine: &LookupEngine,
-    dicts: &[DictInfo],
-    present_cfg: &PresentConfig,
+    profile: &ProfileRequestSettings,
     text: &str,
 ) -> LookupOutcome {
     let lookup_started = Instant::now();
+    let dicts = profile.dicts.as_slice();
+    let present_cfg = profile.session.present_config();
     let enabled = EnabledDictionary::new(dict, dicts, present_cfg);
-    let hits = match engine.run(&enabled, text) {
+    let chinese = crate::config::is_chinese(&profile.language);
+    let hits = match engine.run_for(&enabled, text, chinese) {
         Ok(hits) => {
             let elapsed_ms = lookup_started.elapsed().as_secs_f64() * 1000.0;
             let outcome = if hits.is_empty() { "empty" } else { "complete" };
@@ -983,8 +985,7 @@ mod tests {
             RequestId(1),
             &eating_dict(),
             &engine(),
-            &state.dicts,
-            state.session.present_config(),
+            &state,
             "食べる",
         );
         let LookupOutcome::DrillDown(presentation) = outcome else { panic!("dictionary prefix must resolve") };
@@ -1392,8 +1393,7 @@ mod tests {
             RequestId(1),
             &dict,
             &engine(),
-            &state.dicts,
-            state.session.present_config(),
+            &state,
             "食",
         );
         let LookupOutcome::DrillDown(presentation) = outcome else {

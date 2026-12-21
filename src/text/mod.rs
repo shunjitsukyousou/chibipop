@@ -10,6 +10,7 @@ pub mod sentence;
 pub mod mask;
 mod frozen;
 pub mod ink;
+pub mod lens;
 pub mod source;
 #[cfg(test)]
 mod scan_geometry_tests;
@@ -143,5 +144,11 @@ pub trait OcrEngine {
     /// A plugin answers with the claim in its manifest.
     /// The `plugin check` tool holds the plugin to that claim.
     fn provides_geometry(&self) -> bool;
+
+    /// Returns whether one call must read the full display.
+    /// A remote engine uses this to answer many hovers with one request.
+    fn reads_page(&self) -> bool {
+        false
+    }
 }
 

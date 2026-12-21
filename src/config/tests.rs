@@ -225,4 +225,26 @@ fn profile_load_clamps_explicit_values_without_overriding_inherited_values() {
     assert_eq!(depth_resolved.popup.max_popup_depth, MAX_POPUP_DEPTH_RANGE.1);
 }
     // Tests for the plugin engine.
-
+
+#[test]
+fn a_language_switch_keeps_dictionaries_apart_and_returns_to_the_first_language() {
+    let mut config = Config::default();
+    let settings = full(&mut config);
+    settings.dictionaries.terms.enabled =
+        ["Jitendex", "CC-CEDICT", "Names"].map(String::from).to_vec();
+    let known = BTreeMap::from([
+        ("Jitendex".to_string(), Some(false)), ("CC-CEDICT".to_string(), Some(true)),
+        ("Names".to_string(), None),
+    ]);
+    assert_eq!("zh-Hans-CN", settings.switch_language(&known));
+    assert_eq!(vec!["CC-CEDICT", "Names"], settings.dictionaries.per_language["zh-Hans-CN"]);
+    settings.dictionaries.per_language.get_mut("ja").unwrap().retain(|name| name != "Names");
+    assert_eq!("ja", settings.switch_language(&known));
+    assert_eq!(vec!["Jitendex"], settings.dictionaries.per_language["ja"]);
+
+    let mut app = ApplicationConfig { only_in_apps: true, ..Default::default() };
+    assert!(app.allows_app(None));
+    app.apps = vec!["Game.exe".to_string()];
+    assert!(app.allows_app(Some("game.EXE")));
+    assert!(!app.allows_app(Some("chrome.exe")) && !app.allows_app(None));
+}
