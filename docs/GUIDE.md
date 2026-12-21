@@ -267,6 +267,31 @@ The fixed socket verbs remain supported. See the
 **Text recognition**. Then add your games. chibipop reads the screen only while
 one of these programs has focus. An empty list does not limit lookup.
 
+### Read text straight from a game
+
+chibipop can take the text from a Windows game itself, so a lookup has no OCR
+mistakes. It uses LunaHook, a part of LunaTranslator. chibipop does not
+include these files.
+
+1. Download LunaTranslator from its [release page](https://github.com/HIllya51/LunaTranslator/releases) and unzip it.
+2. Open **Settings > Game Text** and click **Choose LunaTranslator folder**.
+3. Start the game. Pick it in **Hook a game** and click **Hook**.
+4. Go back to the game and advance the dialogue a few lines.
+
+chibipop compares the text in the game with the screen and picks the right
+one. A tray message tells you when it reads the game. It hooks the same game
+again each time you play. You still point at a word to look it up.
+
+- If the page shows the wrong text, click **Wrong text?** and choose the
+  matching line.
+- If no text matches, lookup continues with OCR.
+- If Windows refuses access, run chibipop as administrator, as the game does.
+- The hook loads a library into the game. Do not use it with an online game
+  that has anti-cheat. An antivirus program can also block it.
+- **Forget** stops the hook for that game.
+
+A **Hook this game** shortcut does step 3 for the focused game.
+
 ### Switch between Japanese and Chinese
 
 **Windows only.** Set **Switch language** on the **Shortcuts** tab, or use the

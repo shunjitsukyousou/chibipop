@@ -29,6 +29,7 @@ crates/chibipop-linux/src/    Linux bin: a calloop daemon.
 crates/chibipop-windows/src/  Windows bin: a GetMessageW loop.
   input/ action/ plugin/  Hooks, the actions they drive, the plugin host.
   ui/render/            Direct2D paint, DirectWrite TextMeasure adapter.
+  hook/                 The LunaHook process, its injection, and the game session.
   settings_ipc.rs       Named Pipe IPC server and `settings-ui` child launcher.
   settings_ui/          Embedded Tauri v2 backend (Settings, Popup, Search, Anki Editor, Diagnostics).
 crates/chibipop-windows/ui/  Svelte 5 + Vite frontend (Settings, Popup, Search, Anki Editor, Update).
@@ -364,6 +365,16 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `scripts/measure_ocr_resources.ps1` reports parent, descendants, and process-tree totals
   for working set, private bytes, CPU, threads, and handles. The 100 MiB and 200 MiB goals
   remain measured targets, not guarantees.
+
+## Text from games
+
+- Core `hook` selects the text stream and has no OS calls. `Picker` needs two matches with OCR text
+  before it selects a stream. The configuration keeps the code and the low 16 bits of both contexts.
+- Windows `hook::host` runs `chibipop.exe hook-host` and loads `LunaHost64.dll` there. A fault in the
+  library ends only that process. JSON lines on standard input and output connect it to the daemon.
+- The daemon enters only a game that the user selected, and never a program of Windows.
+- The Worker still uses OCR to find the word under the pointer. `place_in_line` then finds that
+  position in the hooked line. OCR text stays in use when the two do not agree.
 
 ## Japanese analysis
 

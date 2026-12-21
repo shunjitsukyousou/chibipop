@@ -280,7 +280,7 @@ fn hover(id: u64) -> Trigger {
 
 fn hover_with_session(id: u64, session: ProfileSession) -> Trigger {
     Trigger {
-        kind: TriggerKind::Hover(Hover { at: AT, mask: CaptureMask::NONE, session }),
+        kind: TriggerKind::Hover(Hover { at: AT, mask: CaptureMask::NONE, session, hooked: None }),
         id: RequestId(id),
     }
 }
@@ -293,6 +293,7 @@ fn masked_hover(id: u64, mode: CaptureMode) -> Trigger {
             at: AT,
             mask: CaptureMask::for_mode(mode, Some(popup)),
             session: session(),
+            hooked: None,
         }),
         id: RequestId(id),
     }
@@ -652,7 +653,7 @@ fn wake_fires_after_each_result() {
 /// Return a hover at another point. The hold then asks for another box.
 fn hover_at(id: u64, at: PhysPoint) -> Trigger {
     Trigger {
-        kind: TriggerKind::Hover(Hover { at, mask: CaptureMask::NONE, session: session() }),
+        kind: TriggerKind::Hover(Hover { at, mask: CaptureMask::NONE, session: session(), hooked: None }),
         id: RequestId(id),
     }
 }
@@ -982,4 +983,20 @@ fn a_job_queued_during_a_lookup_is_served_before_the_worker_blocks_again() {
         .expect("the job must be served when the lookup ends")
         .expect("the facade must answer");
     assert_eq!("食", lines[0].words[0].text);
+}
+
+/// OCR read `倉` for `食`. The hooked line supplies the word and the sentence.
+#[test]
+fn a_hooked_line_corrects_a_misread_word() {
+    let (worker, _dicts, _log_rx) = spawn(Some("倉べる。寝る"), false, None, None);
+    let mut trigger = hover(9);
+    let TriggerKind::Hover(hover) = &mut trigger.kind else { unreachable!() };
+    hover.hooked = Some("起きた。毎日、朝に食べる。寝る。".into());
+    worker.trigger().send(trigger).unwrap();
+    let result = worker.results().recv_timeout(TIMEOUT).unwrap();
+    let LookupOutcome::Ready { presentation, .. } = result.outcome else {
+        panic!("the corrected word must resolve");
+    };
+    assert_eq!(Some(1), presentation.top.as_ref().map(|card| card.match_len));
+    assert_eq!(Some("毎日、朝に食べる。"), presentation.sentence.as_deref());
 }

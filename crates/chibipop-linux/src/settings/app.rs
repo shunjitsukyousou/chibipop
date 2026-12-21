@@ -1534,7 +1534,8 @@ fn bind_card<'a>(app: &'a App, bind: &'a Bind) -> Element<'a, Message> {
     let id = bind.id.clone();
     let action_id = id.clone();
     let action = pick_list(
-        BindAction::ALL.into_iter().filter(|action| *action != BindAction::SwitchLanguage)
+        BindAction::ALL.into_iter()
+            .filter(|action| !matches!(action, BindAction::SwitchLanguage | BindAction::HookGame))
             .collect::<Vec<_>>(),
         Some(bind.action), move |action| {
         Message::BindActionPicked(action_id.clone(), action)

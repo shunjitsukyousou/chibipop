@@ -118,6 +118,7 @@ pub struct InnerState {
     pub pending_sentence: Option<String>,
     pub popup_shows: HashMap<usize, PopupShowPayload>,
     pub popup_visible: HashSet<usize>,
+    pub hook_status: Option<crate::hook::HookStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1978,6 +1979,7 @@ mod tests {
             pending_sentence: Some("日本語テスト".to_string()),
             popup_shows: HashMap::new(),
             popup_visible: HashSet::new(),
+            hook_status: None,
         };
         assert_eq!(inner.pending_sentence.take().as_deref(), Some("日本語テスト"));
         assert!(inner.pending_sentence.is_none());
@@ -1988,11 +1990,64 @@ mod tests {
 #[derive(Debug, Clone, Serialize)]
 pub struct OpenAppDto {
     pub name: String,
+    pub path: String,
     pub title: String,
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub fn list_open_apps() -> Vec<OpenAppDto> {
     crate::foreground::open_apps().into_iter()
-        .map(|(name, title)| OpenAppDto { name, title }).collect()
+        .map(|(path, title)| OpenAppDto {
+            name: path.rsplit('\\').next().unwrap_or(&path).to_string(),
+            path,
+            title,
+        }).collect()
+}
+
+#[tauri::command(rename_all = "snake_case")]
+pub fn hook_status(state: State<'_, AppState>) -> Option<crate::hook::HookStatus> {
+    state.inner.lock().ok()?.hook_status.clone()
+}
+
+/// Opens the web page that has the LunaHook files.
+#[tauri::command(rename_all = "snake_case")]
+pub fn open_hook_download() {
+    crate::app::open_url("https://github.com/HIllya51/LunaTranslator/releases");
+}
+
+/// One request from the Game Text page.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum HookActionDto {
+    Start { path: String },
+    Forget { path: String },
+    Choose { id: u64 },
+    SearchAgain,
+}
+
+fn send_hook(state: &AppState, message: &ClientToDaemon) -> Result<(), String> {
+    let ipc = state.ipc.as_ref().ok_or("Start chibipop first. This window runs alone.")?;
+    ipc.send(message).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn hook_action(state: State<'_, AppState>, action: HookActionDto) -> Result<(), String> {
+    send_hook(&state, &match action {
+        HookActionDto::Start { path } => ClientToDaemon::HookGame { path },
+        HookActionDto::Forget { path } => ClientToDaemon::ForgetGame { path },
+        HookActionDto::Choose { id } => ClientToDaemon::ChooseHook { id },
+        HookActionDto::SearchAgain => ClientToDaemon::SearchHook,
+    })
+}
+
+/// Asks for the LunaTranslator folder. Returns false when the user cancels.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn pick_hook_folder(app: AppHandle, state: State<'_, AppState>) -> Result<bool, String> {
+    let Some(folder) = app.dialog().file().blocking_pick_folder() else { return Ok(false) };
+    let folder = folder.into_path().map_err(|e| e.to_string())?.to_string_lossy().into_owned();
+    if crate::hook::find_files(&folder).is_none() {
+        return Err("This folder has no LunaHook files. Choose the LunaTranslator folder.".into());
+    }
+    send_hook(&state, &ClientToDaemon::SetHookFolder { folder })?;
+    Ok(true)
 }

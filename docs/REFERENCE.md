@@ -518,8 +518,9 @@ optional `profile`, and `enabled` state.
 The stable ID is the command target on Linux.
 
 Supported actions are `lookup`, `selected-text`, `search`,
-`sentence-search`, `ocr-clipboard`, `anki-add`, `static-region`, and `switch-language`.
+`sentence-search`, `ocr-clipboard`, `anki-add`, `static-region`, `switch-language`, and `hook-game`.
 `switch-language` works on Windows only and changes the default profile.
+`hook-game` works on Windows only and hooks the focused game.
 Only `lookup` accepts `hold-key` or `toggle`.
 Other actions use `press`.
 Profile overrides are valid for the first five actions.
@@ -682,6 +683,17 @@ ranking_strategy = "best-rank"
 background-on-close = false
 only-in-apps = false            # Windows: look up only in `apps`
 apps = []                       # executable names, such as "game.exe"
+
+[hook]                          # Windows: text from games
+folder = ""                     # LunaTranslator folder; empty = `lunahook` beside the program
+
+[[hook.games]]                  # one entry for each remembered game
+path = 'D:\Games\example\game.exe'
+
+[hook.games.hook]               # the chosen text stream; absent = search again
+code = "HS932#-8@1A2B:game.exe"
+context = 0
+subcontext = 0
 
 [plugins]
 enabled = []

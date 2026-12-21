@@ -897,8 +897,8 @@ impl App {
             ),
             chibipop::config::BindAction::OcrClipboard => self.ocr_to_clipboard(session),
             chibipop::config::BindAction::AnkiAdd => self.feed(Event::AddRequested),
-            chibipop::config::BindAction::SwitchLanguage => {
-                self.log.diag("control: the language switch is available on Windows only");
+            chibipop::config::BindAction::SwitchLanguage | chibipop::config::BindAction::HookGame => {
+                self.log.diag("control: this action is available on Windows only");
             }
             chibipop::config::BindAction::StaticRegion => {
                 let displayed = self.displayed_session();
@@ -2820,6 +2820,7 @@ impl App {
                     orientation: pending.orientation,
                     mask: pending.mask,
                     session: pending.session.clone(),
+                    hooked: None,
                 }),
                 pending.id,
             );
@@ -2966,7 +2967,7 @@ impl App {
                 }
                 match CaptureMask::for_rects(self.capture_mode(), &rectangles) {
                     Ok(mask) => {
-                        self.send_trigger(TriggerKind::Hover(Hover { at: point, mask, session }), id);
+                        self.send_trigger(TriggerKind::Hover(Hover { at: point, mask, session, hooked: None }), id);
                     }
                     Err(error) => self.feed(Event::LookupResult {
                         id, outcome: LookupOutcome::Failed(error.to_string()),

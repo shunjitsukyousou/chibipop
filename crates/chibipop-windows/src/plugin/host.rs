@@ -104,7 +104,7 @@ impl Outbox {
 }
 
 /// A job that kills its member processes when it closes.
-struct Job(HANDLE);
+pub(crate) struct Job(HANDLE);
 
 // SAFETY: A job handle names a kernel object and is not thread-affine. Any
 // thread in this process can call SetInformationJobObject,
@@ -114,7 +114,7 @@ struct Job(HANDLE);
 unsafe impl Send for Job {}
 
 impl Job {
-    fn create() -> Result<Job> {
+    pub(crate) fn create() -> Result<Job> {
         // SAFETY: A null name asks for an unnamed job, and a null security
         // descriptor asks for the default one. `None` and a null `PCWSTR` have
         // these meanings here. This call does not dereference either value. The
@@ -147,7 +147,7 @@ impl Job {
         Ok(job)
     }
 
-    fn adopt(&self, child: &Child) -> Result<()> {
+    pub(crate) fn adopt(&self, child: &Child) -> Result<()> {
         // SAFETY: `self.0` stays open while `self` exists. The process handle is
         // borrowed from `child`, which outlives this call. This call neither
         // stores nor closes the handle. A handle from `Command::spawn` carries

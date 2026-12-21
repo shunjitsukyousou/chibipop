@@ -208,6 +208,11 @@ pub enum ClientToDaemon {
     OpenSearch { mode: String, profile_id: String },
     RestartApp,
     QuitApp,
+    HookGame { path: String },
+    ForgetGame { path: String },
+    ChooseHook { id: u64 },
+    SearchHook,
+    SetHookFolder { folder: String },
     PopupPlaced {
         #[serde(default)]
         depth: usize,
@@ -291,6 +296,9 @@ pub enum DaemonToClient {
     LogLine {
         revision: u64,
         text: String,
+    },
+    HookStatus {
+        status: crate::hook::HookStatus,
     },
     ConfigUpdated,
     ShowWindow {

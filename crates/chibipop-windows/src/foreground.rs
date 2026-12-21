@@ -1,14 +1,17 @@
 //! Finds the focused program and the programs with visible windows.
 
+use chibipop::geom::PhysRect;
 use std::collections::BTreeMap;
 use windows::core::{BOOL, PWSTR};
-use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, TRUE};
+use windows::Win32::Foundation::{CloseHandle, HWND, LPARAM, POINT, RECT, TRUE};
+use windows::Win32::Graphics::Gdi::ClientToScreen;
+use windows::Win32::System::ProcessStatus::EnumProcesses;
 use windows::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_FORMAT,
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    EnumWindows, GetClientRect, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
 };
 
 fn process_id(window: HWND) -> u32 {
@@ -18,7 +21,11 @@ fn process_id(window: HWND) -> u32 {
     id
 }
 
-/// Returns the file name of a process, such as `game.exe`.
+fn file_name(path: &str) -> &str {
+    path.rsplit('\\').next().unwrap_or(path)
+}
+
+/// Returns the full path of the program of a process.
 fn executable(process: u32) -> Option<String> {
     let mut path = [0u16; 1024];
     let mut len = path.len() as u32;
@@ -31,8 +38,43 @@ fn executable(process: u32) -> Option<String> {
         let _ = CloseHandle(handle);
         read.ok()?;
     }
-    let path = String::from_utf16_lossy(&path[..len as usize]);
-    path.rsplit('\\').next().filter(|name| !name.is_empty()).map(str::to_string)
+    Some(String::from_utf16_lossy(&path[..len as usize])).filter(|path| !path.is_empty())
+}
+
+/// Lists the processes that run one program.
+pub fn processes_of(path: &str) -> Vec<u32> {
+    let mut ids = [0u32; 4096];
+    let mut bytes = 0;
+    // SAFETY: the byte count matches `ids`, and `bytes` is a live value.
+    if unsafe { EnumProcesses(ids.as_mut_ptr(), size_of_val(&ids) as u32, &mut bytes) }.is_err() {
+        return Vec::new();
+    }
+    ids[..bytes as usize / size_of::<u32>()].iter().copied()
+        .filter(|&id| executable(id).is_some_and(|found| chibipop::hook::same_path(&found, path)))
+        .collect()
+}
+
+/// A program with its focused window.
+#[derive(Clone, Debug)]
+pub struct Program {
+    pub path: String,
+    pub process: u32,
+    window: usize,
+}
+
+impl Program {
+    /// Returns the inside of the window in physical pixels.
+    pub fn area(&self) -> Option<PhysRect> {
+        let window = HWND(self.window as *mut _);
+        let (mut rect, mut corner) = (RECT::default(), POINT::default());
+        // SAFETY: both outputs are live values. A closed window fails the calls.
+        unsafe {
+            GetClientRect(window, &mut rect).ok()?;
+            ClientToScreen(window, &mut corner).ok().ok()?;
+        }
+        (rect.right > 0 && rect.bottom > 0)
+            .then_some(PhysRect { x: corner.x, y: corner.y, w: rect.right, h: rect.bottom })
+    }
 }
 
 /// What the focused window means for screen lookup.
@@ -49,7 +91,7 @@ pub enum Focus {
 pub struct FocusedApp {
     window: usize,
     process: u32,
-    name: Option<String>,
+    path: Option<String>,
 }
 
 impl FocusedApp {
@@ -64,11 +106,11 @@ impl FocusedApp {
         if window.0 as usize != self.window || process != self.process {
             self.window = window.0 as usize;
             self.process = process;
-            self.name = executable(process);
+            self.path = executable(process);
         }
         // SAFETY: this call takes no arguments and has no preconditions.
         if process == unsafe { GetCurrentProcessId() }
-            || self.name.is_some() && self.name == own_name()
+            || self.name().is_some() && self.name() == own_name().as_deref()
         {
             Focus::Own
         } else {
@@ -77,7 +119,12 @@ impl FocusedApp {
     }
 
     pub fn name(&self) -> Option<&str> {
-        self.name.as_deref()
+        self.path.as_deref().map(file_name)
+    }
+
+    pub fn program(&self) -> Option<Program> {
+        let path = self.path.clone()?;
+        Some(Program { path, process: self.process, window: self.window })
     }
 }
 
@@ -89,7 +136,7 @@ fn own_name() -> Option<String> {
     }).clone()
 }
 
-/// Lists each program with a titled window, with one title.
+/// Lists the path of each program with a titled window, with one title.
 pub fn open_apps() -> BTreeMap<String, String> {
     unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> BOOL {
         // SAFETY: `found` is the map of `open_apps`, which outlives `EnumWindows`.
@@ -109,11 +156,11 @@ pub fn open_apps() -> BTreeMap<String, String> {
         }
         TRUE
     }
-    let mut found = BTreeMap::new();
+    let mut found: BTreeMap<String, String> = BTreeMap::new();
     // SAFETY: the callback runs only during this call, while `found` is live.
     let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut found as isize)) };
     if let Some(own) = own_name() {
-        found.remove(&own);
+        found.retain(|path: &String, _| file_name(path) != own);
     }
     found
 }

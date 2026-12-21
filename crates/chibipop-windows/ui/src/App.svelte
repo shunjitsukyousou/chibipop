@@ -50,6 +50,7 @@
   import DebugTab from './lib/tabs/DebugTab.svelte';
   import DictionariesTab from './lib/tabs/DictionariesTab.svelte';
   import ExtensionsTab from './lib/tabs/ExtensionsTab.svelte';
+  import GameTextTab from './lib/tabs/GameTextTab.svelte';
   import GeneralTab from './lib/tabs/GeneralTab.svelte';
   import LogsTab from './lib/tabs/LogsTab.svelte';
   import OcrTab from './lib/tabs/OcrTab.svelte';
@@ -951,6 +952,8 @@
                 onRepairDictionaries={handleRepairDictionaries}
                 onHardResetDictionaries={handleHardResetDictionaries}
               />
+            {:else if activeTab === 'game-text'}
+              <GameTextTab />
             {:else if activeTab === 'text-recognition'}
               <OcrTab
                 cfg={state.cfg}

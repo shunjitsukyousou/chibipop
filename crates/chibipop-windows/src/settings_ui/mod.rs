@@ -119,6 +119,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             pending_sentence: args.sentence,
             popup_shows: HashMap::new(),
             popup_visible: HashSet::new(),
+            hook_status: None,
         }),
     };
 
@@ -211,6 +212,13 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                             "settings://log-update",
                             LogUpdateEvent { revision, text, snapshot: false },
                         );
+                    }
+                    DaemonToClient::HookStatus { status } => {
+                        let st = handle.state::<AppState>();
+                        if let Ok(mut inner) = st.inner.lock() {
+                            inner.hook_status = Some(status.clone());
+                        }
+                        let _ = handle.emit("settings://hook-status", status);
                     }
                     DaemonToClient::ConfigUpdated => {
                         let _ = handle.emit("settings://external-config-updated", ());
@@ -441,6 +449,10 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::quit_app,
             commands::get_system_diagnostics,
             commands::list_open_apps,
+            commands::hook_status,
+            commands::hook_action,
+            commands::open_hook_download,
+            commands::pick_hook_folder,
         ])
         .run(tauri::generate_context!())
         .map_err(|e| anyhow::anyhow!("running settings window: {e}"))?;

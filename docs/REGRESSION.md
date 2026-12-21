@@ -2420,6 +2420,22 @@ Restore the configuration.
 
 ---
 
+### 1.49 Text from games - added 2026-12-21, not run
+
+Use one 32-bit game and one 64-bit game.
+
+1. Open **Settings > Game Text** without LunaHook files. The page shows **Set up once**.
+   Choose a wrong folder. An error shows. Choose the LunaTranslator folder. The setup card closes.
+2. Hook the game and advance the dialogue. The page shows **Reading** and the current line.
+3. Hover a word that OCR misreads. The popup shows the correct word.
+4. Close and start the game. The hook returns, and no search starts.
+5. Click **Wrong text?** and choose another line. The current line changes.
+6. End the `chibipop.exe hook-host` process. The game continues, and lookup uses OCR.
+7. Quit chibipop. The game continues, and no `hook-host` process stays.
+8. Hook a game that runs as administrator from a normal chibipop. The page names the reason.
+
+---
+
 <a id="tier-2"></a>
 ## Manual tests, part 2 — real pointer and hotkeys (~5 min)
 

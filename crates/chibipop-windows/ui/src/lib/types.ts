@@ -7,6 +7,7 @@ export type TabId =
   | 'profiles'
   | 'dictionaries'
   | 'text-recognition'
+  | 'game-text'
   | 'anki'
   | 'extensions'
   | 'debug'
@@ -32,7 +33,8 @@ export type BindAction =
   | 'ocr-clipboard'
   | 'anki-add'
   | 'static-region'
-  | 'switch-language';
+  | 'switch-language'
+  | 'hook-game';
 
 export interface ApplicationConfig {
   'background-on-close': boolean;
@@ -42,8 +44,35 @@ export interface ApplicationConfig {
 
 export interface OpenAppDto {
   name: string;
+  path: string;
   title: string;
 }
+
+export type HookPhase = 'off' | 'starting' | 'choosing' | 'reading' | 'not-found' | 'failed';
+
+export interface HookCandidate {
+  id: number;
+  name: string;
+  sample: string;
+  chosen: boolean;
+}
+
+export interface HookStatus {
+  phase: HookPhase;
+  game: string | null;
+  message: string;
+  line: string | null;
+  candidates: HookCandidate[];
+  games: string[];
+  folder: string;
+  files_ready: boolean;
+}
+
+export type HookAction =
+  | { kind: 'start'; path: string }
+  | { kind: 'forget'; path: string }
+  | { kind: 'choose'; id: number }
+  | { kind: 'search_again' };
 
 export interface TriggerConfig {
   mode: TriggerMode;

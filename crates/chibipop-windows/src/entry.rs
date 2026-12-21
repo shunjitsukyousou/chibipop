@@ -105,6 +105,12 @@ enum Command {
         #[arg(long)]
         tab: Option<String>,
     },
+    /// Run the text hook of the daemon.
+    #[command(hide = true)]
+    HookHost {
+        #[arg(long)]
+        folder: PathBuf,
+    },
     /// Print lookups on hover.
     Watch {
         #[arg(long)]
@@ -509,6 +515,7 @@ pub fn run() -> Result<()> {
                 sentence: None,
             })
         }
+        Command::HookHost { folder } => chibipop_windows::hook::host::run(&folder),
         Command::SettingsUi { config, dict, mode, ipc_pipe, tab } => {
             chibipop_windows::settings_ui::run(chibipop_windows::settings_ui::SettingsUiArgs {
                 config,

@@ -5,6 +5,8 @@ import type {
   ApplyResultDto,
   CssDocumentDto,
   DraftUpdateDto,
+  HookAction,
+  HookStatus,
   LogUpdateEvent,
   MeikiocrProgressEvent,
   MeikiocrResultDto,
@@ -37,6 +39,26 @@ export function getInitialState(): Promise<SettingsStateDto> {
 
 export function listOpenApps(): Promise<OpenAppDto[]> {
   return invoke<OpenAppDto[]>('list_open_apps');
+}
+
+export function hookStatus(): Promise<HookStatus | null> {
+  return invoke<HookStatus | null>('hook_status');
+}
+
+export function hookAction(action: HookAction): Promise<void> {
+  return invoke('hook_action', { action });
+}
+
+export function pickHookFolder(): Promise<boolean> {
+  return invoke<boolean>('pick_hook_folder');
+}
+
+export function openHookDownload(): Promise<void> {
+  return invoke('open_hook_download');
+}
+
+export function onHookStatus(cb: (status: HookStatus) => void): Promise<UnlistenFn> {
+  return listen<HookStatus>('settings://hook-status', (e) => cb(e.payload));
 }
 
 export function reloadFromDisk(): Promise<SettingsStateDto> {

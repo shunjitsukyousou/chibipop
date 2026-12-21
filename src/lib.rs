@@ -9,6 +9,7 @@ pub mod config;
 pub mod controller;
 pub mod dict;
 pub mod geom;
+pub mod hook;
 pub mod image;
 pub mod library;
 pub mod lookup;

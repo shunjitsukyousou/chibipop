@@ -17,7 +17,7 @@ use crate::text::sentence;
 use crate::text::{OcrEngine, RegionCapture, SettingsSnapshot, TextSource};
 use anyhow::{Context, Result};
 use std::collections::VecDeque;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Instant;
 
@@ -31,6 +31,8 @@ pub struct Hover {
     /// when the platform excludes the surface.
     pub mask: CaptureMask,
     pub session: ProfileSession,
+    /// The line that a game hook sent last.
+    pub hooked: Option<Arc<str>>,
 }
 
 /// One sentence probe for an Anki add.
@@ -43,6 +45,8 @@ pub struct SentenceProbe {
     pub orientation: Orientation,
     pub mask: CaptureMask,
     pub session: ProfileSession,
+    /// The line that a game hook sent last.
+    pub hooked: Option<Arc<str>>,
 }
 
 /// The Worker accepts lookups, state changes, and cache maintenance requests.
@@ -669,6 +673,20 @@ fn worker_main(
     }
 }
 
+/// Put the hooked line in place of the characters that OCR read.
+///
+/// The word boxes stay, because only OCR knows them. Returns the sentence of the
+/// hooked line. Returns `None` when the line is not the text under the pointer.
+fn use_hooked_line(resolved: &mut Resolved, hooked: Option<&str>) -> Option<String> {
+    let line = hooked?;
+    let span = &mut resolved.span;
+    let (before, _) = span.text.split_at_checked(span.cursor_byte_offset)?;
+    let place = crate::hook::place_in_line(&span.text, before.chars().count(), line)?;
+    let at = line.char_indices().nth(place)?.0;
+    span.text = format!("{before}{}", &line[at..]);
+    Some(sentence::cut_sentence(line, at).to_string())
+}
+
 /// Resolve one hover from OCR to the presentation.
 fn resolve_trigger(
     id: RequestId,
@@ -717,7 +735,12 @@ fn resolve_trigger(
             return LookupOutcome::Failed(format!("{e:#}"));
         }
     };
+    let mut resolved = resolved;
+    let hooked = use_hooked_line(&mut resolved, hover.hooked.as_deref());
     let sentence = || match state.sentence_mode {
+        SentenceMode::Line | SentenceMode::Sentence if hooked.is_some() => {
+            hooked.clone().unwrap_or_default()
+        }
         SentenceMode::All => join_all_lines(&ocr_lines),
         // `Static` reaches this point only when no region exists.
         // The `Sentence` mode reads the full sentence on add. This line is its fallback.
@@ -763,7 +786,7 @@ fn resolve_static(
         }
     };
     let lines = read.lines;
-    let Some(resolved) = read.resolved else {
+    let Some(mut resolved) = read.resolved else {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         eprintln!(
             "chibipop: worker stage=ocr id={} mode=static outcome=empty lines={} elapsed_ms={elapsed_ms:.3}",
@@ -778,6 +801,7 @@ fn resolve_static(
         id.0,
         lines.len(),
     );
+    use_hooked_line(&mut resolved, hover.hooked.as_deref());
     // This path draws no capture boxes. It also draws no match outline.
     present_lookup(
         dict,
@@ -795,7 +819,15 @@ fn resolve_static(
 /// The Controller keeps the hover-time sentence when this read fails or finds no anchor word.
 fn resolve_sentence(source: &mut TextSource, probe: SentenceProbe) -> LookupOutcome {
     match source.read_sentence(probe.anchor, probe.orientation, probe.mask) {
-        Ok(text) => LookupOutcome::Sentence(text),
+        Ok(text) => {
+            // The probe can misread the same characters as the hover.
+            let exact = text.as_deref().zip(probe.hooked.as_deref()).and_then(|(text, line)| {
+                let place = crate::hook::place_in_line(text, text.chars().count() / 2, line)?;
+                let at = line.char_indices().nth(place)?.0;
+                Some(sentence::cut_sentence(line, at).to_string())
+            });
+            LookupOutcome::Sentence(exact.or(text))
+        }
         Err(e) => {
             eprintln!("chibipop: sentence probe failed, using the hovered line: {e:#}");
             LookupOutcome::Sentence(None)
@@ -1128,6 +1160,7 @@ mod tests {
                     orientation: Orientation::Horizontal,
                     mask: CaptureMask::NONE,
                     session: test_session(),
+                    hooked: None,
                 }),
                 id: RequestId(1),
             })
@@ -1147,6 +1180,7 @@ mod tests {
                     at: PhysPoint { x: 480, y: 480 },
                     mask: CaptureMask::NONE,
                     session: test_session(),
+                    hooked: None,
                 }),
                 id: RequestId(2),
             })
@@ -1216,6 +1250,7 @@ mod tests {
                     at: PhysPoint { x: 400, y: 400 },
                     mask: CaptureMask::NONE,
                     session: cache_test_session(),
+                    hooked: None,
                 }),
             })
             .unwrap();

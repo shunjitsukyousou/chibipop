@@ -14,6 +14,7 @@ pub struct Config {
     pub application: ApplicationConfig,
     pub plugins: PluginsConfig,
     pub debug: DebugConfig,
+    pub hook: crate::hook::HookConfig,
     #[serde(skip)]
     pub(crate) legacy_dictionaries: Option<super::migration::LegacyDictionaries>,
 }
@@ -92,12 +93,13 @@ pub enum BindAction {
     AnkiAdd,
     StaticRegion,
     SwitchLanguage,
+    HookGame,
 }
 
 impl BindAction {
-    pub const ALL: [Self; 8] = [Self::Lookup, Self::SelectedText, Self::Search,
+    pub const ALL: [Self; 9] = [Self::Lookup, Self::SelectedText, Self::Search,
         Self::SentenceSearch, Self::OcrClipboard, Self::AnkiAdd, Self::StaticRegion,
-        Self::SwitchLanguage];
+        Self::SwitchLanguage, Self::HookGame];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -109,11 +111,12 @@ impl BindAction {
             Self::AnkiAdd => "Anki add",
             Self::StaticRegion => "Set sentence area",
             Self::SwitchLanguage => "Switch language",
+            Self::HookGame => "Hook this game",
         }
     }
 
     pub fn allows_profile(self) -> bool {
-        !matches!(self, Self::AnkiAdd | Self::StaticRegion | Self::SwitchLanguage)
+        !matches!(self, Self::AnkiAdd | Self::StaticRegion | Self::SwitchLanguage | Self::HookGame)
     }
 }
 
