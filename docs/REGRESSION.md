@@ -2433,6 +2433,12 @@ Use one 32-bit game and one 64-bit game.
 6. End the `chibipop.exe hook-host` process. The game continues, and lookup uses OCR.
 7. Quit chibipop. The game continues, and no `hook-host` process stays.
 8. Hook a game that runs as administrator from a normal chibipop. The page names the reason.
+9. Pick a game and click **Use OCR only**. The game comes to the front. Draw a box around the text.
+   No `hook-host` process starts. The count grows after each line, and not for the backlog.
+10. Change the size of the game window. The count continues.
+11. Turn on **Send to NihongoTracker** and read for a minute in a linked game. The play session on
+    its dashboard shows the characters. No log exists. Click **Log**. The form has the same count.
+12. Quit NihongoTracker. The page says that it is not running. Start it. The count arrives.
 
 ---
 

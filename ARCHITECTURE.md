@@ -375,6 +375,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - The daemon enters only a game that the user selected, and never a program of Windows.
 - The Worker still uses OCR to find the word under the pointer. `place_in_line` then finds that
   position in the hooked line. OCR text stays in use when the two do not agree.
+- `hook::reading` counts characters from the hook or from OCR of the text box. A line counts one time,
+  and only when it stays long enough to read. Windows captures the box on its own thread.
+- `tracker` adds the count to a NihongoTracker play session. It must never make a log.
 
 ## Japanese analysis
 

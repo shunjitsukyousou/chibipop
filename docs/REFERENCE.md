@@ -687,8 +687,18 @@ apps = []                       # executable names, such as "game.exe"
 [hook]                          # Windows: text from games
 folder = ""                     # LunaTranslator folder; empty = `lunahook` beside the program
 
+tracker = false                 # send the character count to NihongoTracker
+tracker-url = ""                # empty = http://127.0.0.1:3000
+
 [[hook.games]]                  # one entry for each remembered game
 path = 'D:\Games\example\game.exe'
+ocr-only = false                # true = the hook never enters this game
+
+[hook.games.text-box]           # the place of the text, in 1/10,000 of the window
+x = 500
+y = 7000
+w = 9000
+h = 2500
 
 [hook.games.hook]               # the chosen text stream; absent = search again
 code = "HS932#-8@1A2B:game.exe"

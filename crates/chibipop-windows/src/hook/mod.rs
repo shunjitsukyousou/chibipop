@@ -5,13 +5,14 @@
 
 pub mod host;
 mod inject;
+mod reader;
 
 use crate::foreground::Program;
 use crate::plugin::host::Job;
 use anyhow::{Context, Result};
 use chibipop::hook::{same_path, Candidate, HookConfig, HookKey, Picker};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -49,6 +50,26 @@ pub enum FromHost {
     Failed { process: u32, reason: String },
 }
 
+/// What happens with the counted characters.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum TrackerState {
+    #[default]
+    Off,
+    Waiting,
+    Sent,
+    /// The tracker does not know this game.
+    Unlinked,
+    Offline,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameEntry {
+    pub path: String,
+    pub boxed: bool,
+    pub ocr_only: bool,
+}
+
 /// The state that the settings window shows.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HookStatus {
@@ -58,7 +79,11 @@ pub struct HookStatus {
     pub message: String,
     pub line: Option<String>,
     pub candidates: Vec<Candidate>,
-    pub games: Vec<String>,
+    pub games: Vec<GameEntry>,
+    /// The game of the character count.
+    pub counted: Option<String>,
+    pub characters: usize,
+    pub tracker: TrackerState,
     pub folder: String,
     pub files_ready: bool,
 }
@@ -159,6 +184,10 @@ pub struct GameHook {
     compared_at: Option<Instant>,
     text_at: Instant,
     retry: HashMap<String, Instant>,
+    /// The games whose failure the user already saw.
+    warned: HashSet<String>,
+    failed: Option<String>,
+    pub reader: reader::Reader,
     shown: Option<HookStatus>,
     shown_at: Option<Instant>,
 }
@@ -168,7 +197,8 @@ impl Default for GameHook {
         GameHook {
             client: None, game: None, picker: Picker::default(), line: None, phase: Phase::Off,
             message: String::new(), notice: None, comparisons: 0, compared_at: None,
-            text_at: Instant::now(), retry: HashMap::new(), shown: None, shown_at: None,
+            text_at: Instant::now(), retry: HashMap::new(), warned: HashSet::new(),
+            failed: None, reader: reader::Reader::default(), shown: None, shown_at: None,
         }
     }
 }
@@ -187,12 +217,27 @@ impl GameHook {
         self.game.as_ref().is_some_and(|game| same_path(&game.path, path))
     }
 
+    pub fn boxed(&self, config: &HookConfig) -> bool {
+        self.game.as_ref().and_then(|game| config.game(&game.path))
+            .is_some_and(|game| game.text_box.is_some())
+    }
+
+    /// Returns true while the hook supplies the text of this game.
+    pub fn reads(&self, path: &str) -> bool {
+        self.phase == Phase::Reading && self.line.is_some() && self.is_game(path)
+    }
+
     fn fail(&mut self, reason: String) {
         eprintln!("chibipop: text hook failed: {reason}");
         if let Some(game) = self.game.take() {
-            self.retry.insert(game.path.to_lowercase(), Instant::now() + RETRY_AFTER);
+            let key = game.path.to_lowercase();
+            self.retry.insert(key.clone(), Instant::now() + RETRY_AFTER);
+            if self.warned.insert(key) {
+                self.notice = Some(format!(
+                    "The text hook did not start, so lookups use OCR. {reason}."));
+            }
+            self.failed = Some(game.path);
         }
-        self.notice = Some(format!("The text hook did not start, so OCR reads this game. {reason}."));
         self.message = reason;
         self.phase = Phase::Failed;
         self.line = None;
@@ -211,6 +256,7 @@ impl GameHook {
         }
         self.phase = Phase::Off;
         self.message.clear();
+        self.failed = None;
         self.line = None;
         self.picker = Picker::default();
     }
@@ -222,7 +268,8 @@ impl GameHook {
             return;
         }
         self.stop();
-        self.retry.remove(&path.to_lowercase());
+        let key = path.to_lowercase();
+        self.retry.remove(&key);
         self.game = Some(Game {
             path: path.to_string(), processes: BTreeSet::new(), refused: BTreeSet::new(),
         });
@@ -253,9 +300,18 @@ impl GameHook {
 
     /// Follows the focused game and reads the hook process.
     pub fn poll(&mut self, focused: Option<&Program>, config: &HookConfig, chinese: bool) {
-        if let Some(program) = focused.filter(|program| config.game(&program.path).is_some()) {
-            let paused = self.retry.get(&program.path.to_lowercase())
-                .is_some_and(|until| Instant::now() < *until);
+        self.reader.configure(config.tracker, &config.tracker_url);
+        self.reader.settle();
+        let known = focused.filter(|program| {
+            config.game(&program.path).is_some_and(|game| !game.ocr_only)
+        });
+        if let Some(program) = known {
+            let key = program.path.to_lowercase();
+            let mut paused = self.retry.get(&key).is_some_and(|until| Instant::now() < *until);
+            if !paused && !self.is_game(&program.path) && find_files(&config.folder).is_none() {
+                self.retry.insert(key, Instant::now() + RETRY_AFTER);
+                paused = true;
+            }
             if self.is_game(&program.path) {
                 self.attach(program.process, chinese);
             } else if !paused {
@@ -310,6 +366,9 @@ impl GameHook {
             FromHost::Text { id, text } => {
                 self.text_at = Instant::now();
                 if let Some(line) = self.picker.text(id, &text) {
+                    if let Some(game) = &self.game {
+                        self.reader.line(&game.path, &line);
+                    }
                     self.line = Some(line.into());
                 }
             }
@@ -342,11 +401,14 @@ impl GameHook {
     }
 
     /// Compares the streams with OCR text. Returns a new choice to save.
-    pub fn screen(&mut self, text: &str) -> Option<(String, HookKey)> {
+    /// `boxed` is true when the game has a text box.
+    pub fn screen(&mut self, text: &str, boxed: bool) -> Option<(String, HookKey)> {
         let key = self.picker.compare(text);
         if key.is_none() {
             if self.comparisons >= COMPARE_PATIENCE && self.phase == Phase::Choosing {
                 self.phase = Phase::NotFound;
+                self.notice = (!boxed).then(|| "No text of the game matches the screen, so lookups use OCR. \
+                    To count what you read, open Settings, then Game Text, and draw the text box.".into());
             }
             return None;
         }
@@ -392,11 +454,18 @@ impl GameHook {
                 Phase::NotFound => "not-found",
                 Phase::Failed => "failed",
             }.into(),
-            game: self.game.as_ref().map(|game| game.path.clone()),
+            game: self.game.as_ref().map(|game| game.path.clone()).or_else(|| self.failed.clone()),
             message: self.message.clone(),
             line: self.line.as_deref().map(str::to_string),
             candidates: self.picker.candidates().into_iter().take(12).collect(),
-            games: config.games.iter().map(|game| game.path.clone()).collect(),
+            games: config.games.iter().map(|game| GameEntry {
+                path: game.path.clone(),
+                boxed: game.text_box.is_some(),
+                ocr_only: game.ocr_only,
+            }).collect(),
+            counted: Some(self.reader.path().to_string()).filter(|path| !path.is_empty()),
+            characters: self.reader.total(),
+            tracker: self.reader.tracker_state(),
             folder: config.folder.clone(),
             files_ready: find_files(&config.folder).is_some(),
         };

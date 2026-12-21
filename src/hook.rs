@@ -5,6 +5,9 @@
 //! and maps an OCR position into the hooked line.
 
 pub mod pe;
+pub mod reading;
+
+pub use reading::TextBox;
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -37,6 +40,12 @@ pub struct HookedGame {
     pub path: String,
     /// The chosen stream. `None` finds it again.
     pub hook: Option<HookKey>,
+    /// The hook never enters this game.
+    #[serde(rename = "ocr-only")]
+    pub ocr_only: bool,
+    /// The place of the text for OCR.
+    #[serde(rename = "text-box")]
+    pub text_box: Option<TextBox>,
 }
 
 /// The `[hook]` section.
@@ -45,6 +54,10 @@ pub struct HookedGame {
 pub struct HookConfig {
     /// The folder that holds the LunaHook files.
     pub folder: String,
+    /// Sends the characters that the user reads to NihongoTracker.
+    pub tracker: bool,
+    /// The address of NihongoTracker. Empty means this computer.
+    pub tracker_url: String,
     pub games: Vec<HookedGame>,
 }
 
@@ -54,11 +67,28 @@ impl HookConfig {
         self.games.iter().find(|game| same_path(&game.path, path))
     }
 
+    /// Saves the stream of a game that the hook can enter.
     pub fn remember(&mut self, path: &str, hook: Option<HookKey>) {
-        match self.games.iter_mut().find(|game| same_path(&game.path, path)) {
-            Some(game) => game.hook = hook,
-            None => self.games.push(HookedGame { path: path.to_string(), hook }),
-        }
+        let game = self.entry(path);
+        game.hook = hook;
+        game.ocr_only = false;
+    }
+
+    /// Saves the text box. A new game then uses only OCR.
+    pub fn set_text_box(&mut self, path: &str, text_box: TextBox) {
+        let new = self.game(path).is_none();
+        let game = self.entry(path);
+        game.text_box = Some(text_box);
+        game.ocr_only |= new;
+    }
+
+    fn entry(&mut self, path: &str) -> &mut HookedGame {
+        let at = self.games.iter().position(|game| same_path(&game.path, path))
+            .unwrap_or_else(|| {
+                self.games.push(HookedGame { path: path.to_string(), ..Default::default() });
+                self.games.len() - 1
+            });
+        &mut self.games[at]
     }
 
     pub fn forget(&mut self, path: &str) {

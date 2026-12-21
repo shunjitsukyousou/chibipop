@@ -213,6 +213,8 @@ pub enum ClientToDaemon {
     ChooseHook { id: u64 },
     SearchHook,
     SetHookFolder { folder: String },
+    DrawTextBox { path: String },
+    SetTracker { on: bool },
     PopupPlaced {
         #[serde(default)]
         depth: usize,

@@ -11,7 +11,8 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClientRect, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+    EnumWindows, GetClientRect, GetForegroundWindow, GetWindowTextW, GetWindowThreadProcessId, IsIconic,
+    IsWindowVisible, SetForegroundWindow, ShowWindow, SW_RESTORE,
 };
 
 fn process_id(window: HWND) -> u32 {
@@ -75,6 +76,44 @@ impl Program {
         (rect.right > 0 && rect.bottom > 0)
             .then_some(PhysRect { x: corner.x, y: corner.y, w: rect.right, h: rect.bottom })
     }
+}
+
+/// Finds the largest visible window of a program.
+pub fn window_of(path: &str) -> Option<Program> {
+    unsafe extern "system" fn visit(window: HWND, found: LPARAM) -> BOOL {
+        // SAFETY: `found` is the list of `window_of`, which outlives `EnumWindows`.
+        let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
+        // SAFETY: the window comes from the enumeration. A closed one returns false.
+        if unsafe { IsWindowVisible(window) }.as_bool() {
+            found.push(window);
+        }
+        TRUE
+    }
+    let mut windows: Vec<HWND> = Vec::new();
+    // SAFETY: the callback runs only during this call, while `windows` is live.
+    let _ = unsafe { EnumWindows(Some(visit), LPARAM(&raw mut windows as isize)) };
+    let processes = processes_of(path);
+    windows.into_iter()
+        .filter_map(|window| {
+            let process = process_id(window);
+            processes.contains(&process)
+                .then(|| Program { path: path.to_string(), process, window: window.0 as usize })
+        })
+        .max_by_key(|program| program.area().map_or(0, |area| i64::from(area.w) * i64::from(area.h)))
+}
+
+/// Brings the window of a program to the front. Returns false when it has none.
+pub fn show(path: &str) -> bool {
+    let Some(program) = window_of(path) else { return false };
+    let window = HWND(program.window as *mut _);
+    // SAFETY: these calls take plain values and ignore a closed window.
+    unsafe {
+        if IsIconic(window).as_bool() {
+            let _ = ShowWindow(window, SW_RESTORE);
+        }
+        let _ = SetForegroundWindow(window);
+    }
+    true
 }
 
 /// What the focused window means for screen lookup.

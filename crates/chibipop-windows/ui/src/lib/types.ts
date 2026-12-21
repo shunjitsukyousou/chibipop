@@ -57,13 +57,22 @@ export interface HookCandidate {
   chosen: boolean;
 }
 
+export interface HookGame {
+  path: string;
+  boxed: boolean;
+  ocr_only: boolean;
+}
+
 export interface HookStatus {
   phase: HookPhase;
   game: string | null;
   message: string;
   line: string | null;
   candidates: HookCandidate[];
-  games: string[];
+  games: HookGame[];
+  counted: string | null;
+  characters: number;
+  tracker: 'off' | 'waiting' | 'sent' | 'unlinked' | 'offline';
   folder: string;
   files_ready: boolean;
 }
@@ -72,7 +81,9 @@ export type HookAction =
   | { kind: 'start'; path: string }
   | { kind: 'forget'; path: string }
   | { kind: 'choose'; id: number }
-  | { kind: 'search_again' };
+  | { kind: 'search_again' }
+  | { kind: 'draw_box'; path: string }
+  | { kind: 'tracker'; on: boolean };
 
 export interface TriggerConfig {
   mode: TriggerMode;

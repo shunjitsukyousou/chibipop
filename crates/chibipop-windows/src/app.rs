@@ -1010,7 +1010,8 @@ pub fn run(
     let mut focused_app = crate::foreground::FocusedApp::default();
     let mut app_was_blocked = false;
     let mut game_hook = crate::hook::GameHook::default();
-    let mut hook_screen: Option<mpsc::Receiver<std::result::Result<Vec<crate::text::layout::OcrLine>, String>>> = None;
+    let mut hook_screen: Option<OcrAnswer> = None;
+    let mut box_read: Option<(String, OcrAnswer)> = None;
     let (language_tx, language_rx) = mpsc::channel::<Result<LanguageSwitch>>();
     let mut language_pending = false;
     // An authorized add that waits for a region.
@@ -1196,7 +1197,7 @@ pub fn run(
             if crate::hook::is_system_program(&path) {
                 eprintln!("chibipop: the text hook does not enter {path}");
             } else {
-                if cfg.hook.game(&path).is_none() {
+                if cfg.hook.game(&path).is_none_or(|game| game.ocr_only) {
                     save_hook(config_path, &mut cfg, |hook| hook.remember(&path, None));
                 }
                 let chinese = crate::config::is_chinese(&live.language);
@@ -1612,10 +1613,8 @@ pub fn run(
             game_hook.poll(program.as_ref(), &cfg.hook, chinese);
             if let Some(read) = hook_screen.as_ref().map(mpsc::Receiver::try_recv) {
                 if let Ok(Ok(lines)) = &read {
-                    let text = lines.iter()
-                        .map(|line| line.words.iter().map(|word| word.text.as_str()).collect::<String>())
-                        .collect::<Vec<_>>().join("\n");
-                    if let Some((path, key)) = game_hook.screen(&text) {
+                    let boxed = game_hook.boxed(&cfg.hook);
+                    if let Some((path, key)) = game_hook.screen(&joined_text(lines), boxed) {
                         save_hook(config_path, &mut cfg, |hook| hook.remember(&path, Some(key)));
                     }
                 }
@@ -1627,9 +1626,38 @@ pub fn run(
                     .and_then(crate::foreground::Program::area);
                 if let Some(area) = area {
                     game_hook.screen_requested();
-                    hook_screen = request_hook_screen(area, &default_session, &ocr_jobs)
+                    hook_screen = crate::text::capture::capture_upscaled_by(area, 1)
+                        .and_then(|frame| request_ocr(frame, &default_session, &ocr_jobs))
                         .inspect_err(|error| eprintln!("chibipop: reading the game failed: {error:#}"))
                         .ok();
+                }
+            }
+            let box_area = program.as_ref().filter(|program| {
+                controller.popup().is_none() && !game_hook.reads(&program.path)
+            }).and_then(|program| {
+                let text_box = cfg.hook.game(&program.path)?.text_box?;
+                Some(text_box.on_screen(program.area()?))
+            });
+            if let Some((path, answer)) = &box_read {
+                let read = answer.try_recv();
+                if let Ok(Ok(lines)) = &read {
+                    let lines = if live.discard_furigana {
+                        crate::text::layout::discard_furigana(lines.clone())
+                    } else {
+                        lines.clone()
+                    };
+                    if !game_hook.reads(path) {
+                        game_hook.reader.line(path, &joined_text(&lines));
+                    }
+                }
+                if !matches!(read, Err(mpsc::TryRecvError::Empty)) {
+                    box_read = None;
+                }
+            } else if let Some(frame) = game_hook.reader.look(box_area) {
+                if let Some(program) = &program {
+                    box_read = request_ocr(frame, &default_session, &ocr_jobs)
+                        .inspect_err(|error| eprintln!("chibipop: reading the text box failed: {error:#}"))
+                        .ok().map(|answer| (program.path.clone(), answer));
                 }
             }
             if let Some(notice) = game_hook.take_notice() {
@@ -1752,6 +1780,33 @@ pub fn run(
                     ClientToDaemon::SearchHook => {
                         if let Some(path) = game_hook.search_again() {
                             save_hook(config_path, &mut cfg, |hook| hook.remember(&path, None));
+                        }
+                    }
+                    ClientToDaemon::SetTracker { on } => {
+                        save_hook(config_path, &mut cfg, |hook| hook.tracker = on);
+                    }
+                    ClientToDaemon::DrawTextBox { path } => {
+                        drive!(Event::DismissRequested);
+                        // The game needs a moment to come to the front.
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        let window = crate::foreground::window_of(&path)
+                            .and_then(|program| program.area());
+                        disarm_for_selection();
+                        let drawn = window.and_then(|window| Some((region_selection.run()?, window)));
+                        for event in selection_release_events(Hooks::take_configured_binds()) {
+                            drive!(event);
+                        }
+                        if let Some((drawn, window)) = drawn {
+                            match chibipop::hook::TextBox::from_drawing(drawn, window) {
+                                Some(text_box) => save_hook(config_path, &mut cfg, |hook| {
+                                    hook.set_text_box(&path, text_box);
+                                }),
+                                None => {
+                                    if let Some(t) = tray.as_ref() {
+                                        t.notify("chibipop", "Draw the box inside the game window.");
+                                    }
+                                }
+                            }
                         }
                     }
                     ClientToDaemon::SetHookFolder { folder } => {
@@ -4048,13 +4103,20 @@ fn save_hook(
     }
 }
 
-/// Reads the window of a game with the current OCR engine.
-fn request_hook_screen(
-    area: PhysRect,
+type OcrAnswer = mpsc::Receiver<std::result::Result<Vec<crate::text::layout::OcrLine>, String>>;
+
+fn joined_text(lines: &[crate::text::layout::OcrLine]) -> String {
+    lines.iter()
+        .map(|line| line.words.iter().map(|word| word.text.as_str()).collect::<String>())
+        .collect::<Vec<_>>().join("\n")
+}
+
+/// Reads one picture of a game with the current OCR engine.
+fn request_ocr(
+    frame: chibipop::text::Frame,
     session: &ProfileSession,
     jobs: &crate::action::OcrJobs,
-) -> Result<mpsc::Receiver<std::result::Result<Vec<crate::text::layout::OcrLine>, String>>> {
-    let frame = crate::text::capture::capture_upscaled_by(area, 1)?;
+) -> Result<OcrAnswer> {
     let (result_tx, result_rx) = mpsc::channel();
     jobs.send(crate::action::OcrRequest {
         bgra_buf: frame.buf,

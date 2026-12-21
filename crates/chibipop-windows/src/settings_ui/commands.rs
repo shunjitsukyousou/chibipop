@@ -2023,6 +2023,8 @@ pub enum HookActionDto {
     Forget { path: String },
     Choose { id: u64 },
     SearchAgain,
+    DrawBox { path: String },
+    Tracker { on: bool },
 }
 
 fn send_hook(state: &AppState, message: &ClientToDaemon) -> Result<(), String> {
@@ -2032,11 +2034,19 @@ fn send_hook(state: &AppState, message: &ClientToDaemon) -> Result<(), String> {
 
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn hook_action(state: State<'_, AppState>, action: HookActionDto) -> Result<(), String> {
+    // Only the focused process can bring another window to the front.
+    if let HookActionDto::DrawBox { path } = &action {
+        if !crate::foreground::show(path) {
+            return Err("Start the game first, then draw the box.".into());
+        }
+    }
     send_hook(&state, &match action {
         HookActionDto::Start { path } => ClientToDaemon::HookGame { path },
         HookActionDto::Forget { path } => ClientToDaemon::ForgetGame { path },
         HookActionDto::Choose { id } => ClientToDaemon::ChooseHook { id },
         HookActionDto::SearchAgain => ClientToDaemon::SearchHook,
+        HookActionDto::DrawBox { path } => ClientToDaemon::DrawTextBox { path },
+        HookActionDto::Tracker { on } => ClientToDaemon::SetTracker { on },
     })
 }
 

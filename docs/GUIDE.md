@@ -284,13 +284,29 @@ again each time you play. You still point at a word to look it up.
 
 - If the page shows the wrong text, click **Wrong text?** and choose the
   matching line.
-- If no text matches, lookup continues with OCR.
+- If no text matches, lookup continues with OCR. Click **Draw text box** and draw
+  a box around the text of the game to count what you read. You do this one time
+  for each game.
 - If Windows refuses access, run chibipop as administrator, as the game does.
 - The hook loads a library into the game. Do not use it with an online game
-  that has anti-cheat. An antivirus program can also block it.
+  that has anti-cheat. An antivirus program can also block it. **Use OCR only**
+  reads a box that you draw and loads nothing into the game.
 - **Forget** stops the hook for that game.
 
 A **Hook this game** shortcut does step 3 for the focused game.
+
+### Count the characters that you read
+
+**Settings > Game Text** shows the characters that you read in the current game.
+The count uses the text of the hook, or OCR of the text box. A repeated line, a
+line of the backlog, and a line that you skip do not count.
+
+With a text box, chibipop reads the box with your **Text reader** each time the
+text changes. With Google Lens, each read sends a picture of the box to Google.
+
+Turn on **Send to NihongoTracker** to add the count to your play session there.
+chibipop never makes a log. Open the dashboard of NihongoTracker, check the
+session, and click **Log** or **Discard**.
 
 ### Switch between Japanese and Chinese
 

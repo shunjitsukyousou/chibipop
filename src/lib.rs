@@ -20,6 +20,7 @@ pub mod search;
 pub mod settings;
 pub mod shot;
 pub mod text;
+pub mod tracker;
 pub mod ui;
 pub mod update;
 pub mod worker;
