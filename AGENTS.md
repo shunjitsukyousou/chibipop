@@ -196,6 +196,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
     `COPYING` and `NOTICE`. (`#japanese-analysis`)
 15. Never build `Check` elements or highlights when `SceneRequest::selection` is `None`.
     (`#selection`)
+16. Never download a recommended Dictionary without a user click. Never import one that
+    fails a check in `src/recommended.rs`. (`#dictionary-and-lookup`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.

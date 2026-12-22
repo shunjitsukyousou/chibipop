@@ -290,6 +290,7 @@ export interface SettingsStateDto {
   pitch: DictionaryItemDto[];
   staged_adds: StagedAddDto[];
   staged_removes: string[];
+  recommended: RecommendedDto[];
   unreadable: string[];
   library_empty: boolean;
   db_exists: boolean;
@@ -361,6 +362,27 @@ export interface UpdateApplyDto {
   restart_required: boolean;
   tag: string | null;
   message: string;
+}
+
+export interface RecommendedDto {
+  id: string;
+  name: string;
+  description: string;
+  url: string;
+  installed: boolean;
+}
+
+export interface RecommendedProgressEvent {
+  id: string;
+  phase: 'waiting' | 'downloading' | 'downloaded' | 'failed';
+  received: number;
+  total: number | null;
+  error: string | null;
+}
+
+export interface RecommendedResultDto {
+  paths: string[];
+  failed: string[];
 }
 
 export interface MeikiocrProgressEvent {

@@ -1,5 +1,12 @@
 <script lang="ts">
-  import type { DictionaryItemDto, RankingStrategy, StagedAddDto } from '../types';
+  import RecommendedDictionaries from '../components/RecommendedDictionaries.svelte';
+  import type {
+    DictionaryItemDto,
+    RankingStrategy,
+    RecommendedDto,
+    RecommendedProgressEvent,
+    StagedAddDto,
+  } from '../types';
 
   interface Props {
     terms: DictionaryItemDto[];
@@ -19,6 +26,10 @@
     onFrequencyChange: (next: DictionaryItemDto[]) => void;
     onPitchChange: (next: DictionaryItemDto[]) => void;
     onRankingChange: (next: RankingStrategy) => void;
+    recommended: RecommendedDto[];
+    recommendedProgress: Record<string, RecommendedProgressEvent>;
+    downloadingRecommended: boolean;
+    onDownloadRecommended: () => void;
     onAddDictionaries: () => void;
     onRemoveDictionary: (name: string) => void;
     onRepairDictionaries?: () => void;
@@ -43,6 +54,10 @@
     onFrequencyChange,
     onPitchChange,
     onRankingChange,
+    recommended,
+    recommendedProgress,
+    downloadingRecommended,
+    onDownloadRecommended,
     onAddDictionaries,
     onRemoveDictionary,
     onRepairDictionaries,
@@ -144,6 +159,14 @@
       <button type="button" class="primary" disabled={busy} onclick={onAddDictionaries}>+ Add .zip dictionary...</button>
     </div>
   </div>
+
+  <RecommendedDictionaries
+    {recommended}
+    progress={recommendedProgress}
+    downloading={downloadingRecommended}
+    {busy}
+    onDownload={onDownloadRecommended}
+  />
 
   <table class="data-table">
     <thead>

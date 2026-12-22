@@ -14,6 +14,8 @@ import type {
   OpenAppDto,
   ProfileActionDto,
   ProgressEvent,
+  RecommendedProgressEvent,
+  RecommendedResultDto,
   RuntimeStatusDto,
   SearchResultDto,
   SentenceSearchDto,
@@ -78,6 +80,10 @@ export function profileAction(
 
 export function pickDictionaryArchives(): Promise<string[]> {
   return invoke<string[]>('pick_dictionary_archives');
+}
+
+export function downloadRecommendedDictionaries(): Promise<RecommendedResultDto> {
+  return invoke<RecommendedResultDto>('download_recommended_dictionaries');
 }
 
 export function dictionaryStageAdd(
@@ -208,6 +214,12 @@ export function onLogUpdate(cb: (payload: LogUpdateEvent) => void): Promise<Unli
 
 export function onProgress(cb: (payload: ProgressEvent) => void): Promise<UnlistenFn> {
   return listen<ProgressEvent>('settings://progress', (e) => cb(e.payload));
+}
+
+export function onRecommendedProgress(
+  cb: (payload: RecommendedProgressEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<RecommendedProgressEvent>('settings://recommended-progress', (e) => cb(e.payload));
 }
 
 export function onMeikiocrProgress(

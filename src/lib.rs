@@ -15,6 +15,7 @@ pub mod library;
 pub mod lookup;
 pub mod paths;
 pub mod present;
+pub mod recommended;
 pub mod select;
 pub mod search;
 pub mod settings;

@@ -1753,3 +1753,25 @@ release rule live in core `Controller`, so they reach the Linux daemon. Nobody c
 Linux bin for parity with the Follow pointer lock work, for example the outside-click
 catcher while the switch is on, or a Toggle press over popup text. This machine cannot run
 the Linux tests.
+
+---
+
+## 45. Words you keep looking up
+
+**Saved 2026-12-22 as an idea. Not designed, not approved to build.** chibipop counts repeat
+lookups and offers the words that keep coming back as Anki cards.
+
+**What exists.** `Controller` already emits `Command::LogLookup` with the headword of each new
+root popup, but only when `debug.show_lookup_log` is on, and the bin only prints it. Nothing
+stores a count. `anki::find_duplicates` and the normal add path can check and write the cards.
+
+**How to build it.** Emit the headword and reading for each new root popup, apart from the debug
+setting. Count a word one time per day, or hover jitter inflates it. Store word, reading, count,
+last date, and last sentence in a file of its own: a rebuild replaces the dictionary database.
+Show the words over a limit in Settings, hide those that `find_duplicates` finds, and add a card
+only on a click.
+
+**What it needs.** An on/off setting and a clear button, because `ARCHITECTURE.md` says that
+lookup content reaches disk only with the lookup log on. That rule must change with it. The file
+must also join `is_preserved_user_path` in `src/update.rs`, or an update can replace it. Open
+question: does a hover count, or only a popup that stays open for a moment?

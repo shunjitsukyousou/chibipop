@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppFilterCard from '../components/AppFilterCard.svelte';
   import AnkiChoice from '../components/AnkiChoice.svelte';
+  import RecommendedDictionaries from '../components/RecommendedDictionaries.svelte';
   import {
     BIND_ACTIONS,
     DEFAULT_FIELD_SOURCES,
@@ -14,6 +15,8 @@
     MeikiocrProgressEvent,
     OcrLanguageDto,
     PluginItemDto,
+    RecommendedDto,
+    RecommendedProgressEvent,
     ResolvedConfig,
     StagedAddDto,
     TriggerMode,
@@ -44,6 +47,11 @@
     onTermsChange: (next: DictionaryItemDto[]) => void;
     onFrequencyChange: (next: DictionaryItemDto[]) => void;
     onPitchChange: (next: DictionaryItemDto[]) => void;
+    recommended: RecommendedDto[];
+    recommendedProgress: Record<string, RecommendedProgressEvent>;
+    downloadingRecommended: boolean;
+    busy: boolean;
+    onDownloadRecommended: () => void;
     onAddDictionaries: () => void;
     onRemoveDictionary: (name: string) => void;
     onOpenCssEditor: () => void;
@@ -78,6 +86,11 @@
     onTermsChange,
     onFrequencyChange,
     onPitchChange,
+    recommended,
+    recommendedProgress,
+    downloadingRecommended,
+    busy,
+    onDownloadRecommended,
     onAddDictionaries,
     onRemoveDictionary,
     onOpenCssEditor,
@@ -199,6 +212,14 @@
     </div>
   </div>
 
+  <RecommendedDictionaries
+    {recommended}
+    progress={recommendedProgress}
+    downloading={downloadingRecommended}
+    {busy}
+    onDownload={onDownloadRecommended}
+  />
+
   {#if stagedAdds.length > 0 || stagedRemoves.length > 0}
     <div class="banner info" style="margin-bottom:10px;">
       <span>
@@ -224,7 +245,7 @@
         <tr>
           <td colspan="4" class="empty-cell">
             {#if libraryEmpty}
-              No dictionaries installed yet. Click "+ Add .zip dictionary..." to get started.
+              No dictionaries installed yet. Click "Download all" or "+ Add .zip dictionary..." to get started.
             {:else}
               No dictionaries enabled.
             {/if}
