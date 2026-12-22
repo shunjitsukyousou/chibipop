@@ -5,10 +5,12 @@ use chibipop::geom::PhysRect;
 use chibipop::hook::reading::{LineCounter, ScreenWatch};
 use chibipop::text::Frame;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const LOOK_EVERY: Duration = Duration::from_millis(500);
+const LOOK_AFTER_ERROR: Duration = Duration::from_secs(5);
 const SEND_EVERY: Duration = Duration::from_secs(10);
 /// The tracker ends a session after the same time.
 const SEND_LIMIT: Duration = Duration::from_secs(10 * 60);
@@ -19,15 +21,23 @@ struct Camera {
     pictures: mpsc::Receiver<Option<Frame>>,
     busy: bool,
     asked_at: Instant,
+    path: String,
+    /// Reads the same picture again.
+    again: Arc<AtomicBool>,
 }
 
 impl Camera {
     fn new() -> Self {
         let (asks, areas) = mpsc::channel::<PhysRect>();
         let (tx, pictures) = mpsc::channel();
+        let again = Arc::new(AtomicBool::new(false));
+        let shared = again.clone();
         std::thread::spawn(move || {
             let mut watch = ScreenWatch::default();
             for area in areas {
+                if shared.swap(false, Ordering::Relaxed) {
+                    watch = ScreenWatch::default();
+                }
                 let picture = crate::text::capture::capture_upscaled_by(area, 1)
                     .inspect_err(|error| eprintln!("chibipop: capturing the text box failed: {error:#}"))
                     .ok().filter(|frame| watch.ready(&frame.buf, Instant::now()));
@@ -36,7 +46,7 @@ impl Camera {
                 }
             }
         });
-        Camera { asks, pictures, busy: false, asked_at: Instant::now() }
+        Camera { asks, pictures, busy: false, asked_at: Instant::now(), path: String::new(), again }
     }
 }
 
@@ -178,20 +188,32 @@ impl Reader {
         }
     }
 
-    /// Looks at the text box. Returns a picture with new text.
-    pub fn look(&mut self, area: Option<PhysRect>) -> Option<Frame> {
+    /// Reads the text box again after OCR gave no answer.
+    pub fn look_again(&mut self) {
+        if let Some(camera) = &mut self.camera {
+            camera.again.store(true, Ordering::Relaxed);
+            camera.asked_at = Instant::now() + LOOK_AFTER_ERROR;
+        }
+    }
+
+    /// Looks at the text box of a game. Returns its path and a picture with new text.
+    pub fn look(&mut self, area: Option<(&str, PhysRect)>) -> Option<(String, Frame)> {
         if area.is_none() && self.camera.is_none() {
             return None;
         }
         let camera = self.camera.get_or_insert_with(Camera::new);
         let picture = camera.pictures.try_recv().ok();
         camera.busy &= picture.is_none();
-        if let Some(area) = area {
+        let found = picture.flatten().map(|frame| (camera.path.clone(), frame));
+        if let Some((path, area)) = area {
             if !camera.busy && camera.asked_at.elapsed() >= LOOK_EVERY {
                 camera.busy = camera.asks.send(area).is_ok();
                 camera.asked_at = Instant::now();
+                if camera.path != path {
+                    camera.path = path.to_string();
+                }
             }
         }
-        picture.flatten()
+        found
     }
 }

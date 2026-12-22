@@ -18,6 +18,8 @@ const ALIGN_REACH: usize = 20;
 const END_REACH: usize = 2;
 /// The lines that must match the screen before a hook is chosen.
 const VOTES: u32 = 2;
+/// The lines of other streams that end the trust in a silent choice.
+const SILENT_LINES: u32 = 30;
 /// The fewest text characters that can show a match with the screen.
 const MIN_TEXT: usize = 4;
 /// The longest line that a hook can supply.
@@ -185,6 +187,8 @@ pub struct Picker {
     streams: BTreeMap<u64, Stream>,
     chosen: Option<u64>,
     saved: Option<HookKey>,
+    /// The lines that others sent while the chosen stream sent nothing.
+    missed: u32,
 }
 
 impl Picker {
@@ -221,6 +225,16 @@ impl Picker {
         stream.plain = line.chars().count() == raw.trim().chars().filter(|c| !c.is_control()).count();
         stream.compared = count_text(&line) < MIN_TEXT;
         stream.latest = line.clone();
+        let compared = stream.compared;
+        if self.chosen == Some(id) {
+            self.missed = 0;
+        } else if !compared && self.latest().is_none() && self.chosen.is_some() {
+            // An update of the game can leave the saved stream without text.
+            self.missed += 1;
+            if self.missed >= SILENT_LINES {
+                self.restart();
+            }
+        }
         (self.chosen == Some(id)).then_some(line)
     }
 
@@ -272,6 +286,7 @@ impl Picker {
     pub fn restart(&mut self) {
         self.chosen = None;
         self.saved = None;
+        self.missed = 0;
         for stream in self.streams.values_mut() {
             stream.votes = 0;
         }

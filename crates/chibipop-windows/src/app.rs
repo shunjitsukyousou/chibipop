@@ -1613,8 +1613,7 @@ pub fn run(
             game_hook.poll(program.as_ref(), &cfg.hook, chinese);
             if let Some(read) = hook_screen.as_ref().map(mpsc::Receiver::try_recv) {
                 if let Ok(Ok(lines)) = &read {
-                    let boxed = game_hook.boxed(&cfg.hook);
-                    if let Some((path, key)) = game_hook.screen(&joined_text(lines), boxed) {
+                    if let Some((path, key)) = game_hook.screen(&joined_text(lines)) {
                         save_hook(config_path, &mut cfg, |hook| hook.remember(&path, Some(key)));
                     }
                 }
@@ -1636,7 +1635,7 @@ pub fn run(
                 controller.popup().is_none() && !game_hook.reads(&program.path)
             }).and_then(|program| {
                 let text_box = cfg.hook.game(&program.path)?.text_box?;
-                Some(text_box.on_screen(program.area()?))
+                Some((program.path.as_str(), text_box.on_screen(program.area()?)))
             });
             if let Some((path, answer)) = &box_read {
                 let read = answer.try_recv();
@@ -1650,14 +1649,19 @@ pub fn run(
                         game_hook.reader.line(path, &joined_text(&lines));
                     }
                 }
+                if matches!(read, Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected)) {
+                    game_hook.reader.look_again();
+                }
                 if !matches!(read, Err(mpsc::TryRecvError::Empty)) {
                     box_read = None;
                 }
-            } else if let Some(frame) = game_hook.reader.look(box_area) {
-                if let Some(program) = &program {
-                    box_read = request_ocr(frame, &default_session, &ocr_jobs)
-                        .inspect_err(|error| eprintln!("chibipop: reading the text box failed: {error:#}"))
-                        .ok().map(|answer| (program.path.clone(), answer));
+            } else if let Some((path, frame)) = game_hook.reader.look(box_area) {
+                match request_ocr(frame, &default_session, &ocr_jobs) {
+                    Ok(answer) => box_read = Some((path, answer)),
+                    Err(error) => {
+                        eprintln!("chibipop: reading the text box failed: {error:#}");
+                        game_hook.reader.look_again();
+                    }
                 }
             }
             if let Some(notice) = game_hook.take_notice() {
@@ -1791,6 +1795,11 @@ pub fn run(
                         std::thread::sleep(std::time::Duration::from_millis(300));
                         let window = crate::foreground::window_of(&path)
                             .and_then(|program| program.area());
+                        if window.is_none() {
+                            if let Some(t) = tray.as_ref() {
+                                t.notify("chibipop", "Start the game first, then draw the box.");
+                            }
+                        }
                         disarm_for_selection();
                         let drawn = window.and_then(|window| Some((region_selection.run()?, window)));
                         for event in selection_release_events(Hooks::take_configured_binds()) {

@@ -145,6 +145,7 @@ struct Luna {
     connect: ProcessEvent,
     needs_inject: unsafe extern "C" fn(u32) -> bool,
     detach: ProcessEvent,
+    more_hooks: unsafe extern "C" fn(u32, c_int),
 }
 
 fn symbol(module: HMODULE, name: &CStr) -> Result<*const c_void> {
@@ -174,6 +175,8 @@ impl Luna {
                     symbol(module, c"Luna_CheckIfNeedInject")?),
                 detach: std::mem::transmute::<*const c_void, ProcessEvent>(
                     symbol(module, c"Luna_DetachProcess")?),
+                more_hooks: std::mem::transmute::<*const c_void, unsafe extern "C" fn(u32, c_int)>(
+                    symbol(module, c"Luna_InsertPCHooks")?),
             };
             start(connected, disconnected, created, removed, output, info, inserted, embed,
                 translate, emulated);
@@ -235,6 +238,14 @@ pub fn run(folder: &Path) -> Result<()> {
             Ok(ToHost::Detach { process }) => {
                 if attached.remove(&process) {
                     unsafe { (luna.detach)(process) };
+                }
+            }
+            Ok(ToHost::MoreHooks { process }) => {
+                // SAFETY: these calls take plain values and ignore an unknown process.
+                // The numbers select the hooks for Windows text and for string functions.
+                unsafe {
+                    (luna.more_hooks)(process, 0);
+                    (luna.more_hooks)(process, 1);
                 }
             }
             Err(error) => send(&FromHost::Log { text: format!("unknown request: {error}") }),

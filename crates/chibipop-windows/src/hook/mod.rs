@@ -24,10 +24,15 @@ use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 const FILES: [&str; 3] = ["LunaHost64.dll", "LunaHook64.dll", "LunaHook32.dll"];
 /// The time that a new line stays on the screen before a comparison.
 const SETTLE: Duration = Duration::from_millis(700);
+/// The longest wait for a game that sends text all the time.
+const SETTLE_LIMIT: Duration = Duration::from_secs(3);
 const COMPARE_EVERY: Duration = Duration::from_millis(1500);
 /// The comparisons before the status says that OCR reads this game.
 const COMPARE_PATIENCE: u32 = 8;
 const COMPARE_LIMIT: u32 = 40;
+/// The time in the game without a match before the next step of the search.
+const SEARCH_TIME: Duration = Duration::from_secs(45);
+const CONNECT_LIMIT: Duration = Duration::from_secs(30);
 const RETRY_AFTER: Duration = Duration::from_secs(30);
 const STATUS_EVERY: Duration = Duration::from_millis(300);
 
@@ -36,6 +41,8 @@ const STATUS_EVERY: Duration = Duration::from_millis(300);
 pub enum ToHost {
     Attach { process: u32, codepage: i32 },
     Detach { process: u32 },
+    /// Adds the general hooks, which find text in more games but send more noise.
+    MoreHooks { process: u32 },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -183,6 +190,13 @@ pub struct GameHook {
     comparisons: u32,
     compared_at: Option<Instant>,
     text_at: Instant,
+    /// The arrival of the first line that waits for a comparison.
+    waiting_since: Option<Instant>,
+    started_at: Instant,
+    /// The time that the user spent in the game during this step.
+    searched: Duration,
+    polled_at: Instant,
+    more_hooks: bool,
     retry: HashMap<String, Instant>,
     /// The games whose failure the user already saw.
     warned: HashSet<String>,
@@ -197,7 +211,8 @@ impl Default for GameHook {
         GameHook {
             client: None, game: None, picker: Picker::default(), line: None, phase: Phase::Off,
             message: String::new(), notice: None, comparisons: 0, compared_at: None,
-            text_at: Instant::now(), retry: HashMap::new(), warned: HashSet::new(),
+            text_at: Instant::now(), waiting_since: None, started_at: Instant::now(),
+            searched: Duration::ZERO, polled_at: Instant::now(), more_hooks: false, retry: HashMap::new(), warned: HashSet::new(),
             failed: None, reader: reader::Reader::default(), shown: None, shown_at: None,
         }
     }
@@ -284,10 +299,48 @@ impl GameHook {
         }
         self.picker = Picker::new(config.game(path).and_then(|game| game.hook.clone()));
         self.phase = Phase::Starting;
-        self.comparisons = 0;
+        self.started_at = Instant::now();
+        self.more_hooks = false;
+        self.reset_search();
         for process in crate::foreground::processes_of(path) {
             self.attach(process, chinese);
         }
+    }
+
+    fn reset_search(&mut self) {
+        self.comparisons = 0;
+        self.searched = Duration::ZERO;
+        self.waiting_since = None;
+    }
+
+    /// Goes to the next step when the game shows no matching text for too long.
+    fn search(&mut self, in_game: bool, boxed: bool) {
+        let passed = std::mem::replace(&mut self.polled_at, Instant::now()).elapsed();
+        if self.phase == Phase::Starting && self.started_at.elapsed() >= CONNECT_LIMIT {
+            return self.fail("The game did not connect to the hook".into());
+        }
+        if self.phase != Phase::Choosing {
+            return;
+        }
+        if in_game {
+            self.searched += passed.min(Duration::from_secs(1));
+        }
+        if self.searched < SEARCH_TIME && self.comparisons < COMPARE_PATIENCE {
+            return;
+        }
+        self.reset_search();
+        if !self.more_hooks {
+            self.more_hooks = true;
+            if let (Some(game), Some(client)) = (&self.game, &mut self.client) {
+                for &process in &game.processes {
+                    client.send(&ToHost::MoreHooks { process });
+                }
+            }
+            return;
+        }
+        self.phase = Phase::NotFound;
+        self.notice = (!boxed).then(|| "No text of the game matches the screen, so lookups use OCR. \
+            To count what you read, open Settings, then Game Text, and draw the text box.".into());
     }
 
     fn attach(&mut self, process: u32, chinese: bool) {
@@ -318,6 +371,9 @@ impl GameHook {
                 self.start(&program.path, config, chinese);
             }
         }
+        let in_game = focused.is_some_and(|program| self.is_game(&program.path));
+        let boxed = self.boxed(config);
+        self.search(in_game, boxed);
         loop {
             let Some(client) = &self.client else { return };
             match client.events.try_recv() {
@@ -371,6 +427,12 @@ impl GameHook {
                     }
                     self.line = Some(line.into());
                 }
+                if self.phase == Phase::Reading && self.picker.chosen().is_none() {
+                    self.search_again();
+                }
+                if self.picker.needs_screen() {
+                    self.waiting_since.get_or_insert_with(Instant::now);
+                }
             }
             FromHost::Log { text } => eprintln!("chibipop: LunaHook: {}", text.trim()),
             FromHost::Failed { process, reason } => {
@@ -391,28 +453,21 @@ impl GameHook {
     pub fn wants_screen(&self) -> bool {
         self.picker.needs_screen()
             && self.comparisons < COMPARE_LIMIT
-            && self.text_at.elapsed() >= SETTLE
+            && (self.text_at.elapsed() >= SETTLE
+                || self.waiting_since.is_some_and(|at| at.elapsed() >= SETTLE_LIMIT))
             && self.compared_at.is_none_or(|at| at.elapsed() >= COMPARE_EVERY)
     }
 
     pub fn screen_requested(&mut self) {
         self.compared_at = Some(Instant::now());
+        self.waiting_since = None;
         self.comparisons += 1;
     }
 
     /// Compares the streams with OCR text. Returns a new choice to save.
-    /// `boxed` is true when the game has a text box.
-    pub fn screen(&mut self, text: &str, boxed: bool) -> Option<(String, HookKey)> {
-        let key = self.picker.compare(text);
-        if key.is_none() {
-            if self.comparisons >= COMPARE_PATIENCE && self.phase == Phase::Choosing {
-                self.phase = Phase::NotFound;
-                self.notice = (!boxed).then(|| "No text of the game matches the screen, so lookups use OCR. \
-                    To count what you read, open Settings, then Game Text, and draw the text box.".into());
-            }
-            return None;
-        }
-        self.chose(key?)
+    pub fn screen(&mut self, text: &str) -> Option<(String, HookKey)> {
+        let key = self.picker.compare(text)?;
+        self.chose(key)
     }
 
     /// Uses the stream that the user chose.
@@ -425,6 +480,10 @@ impl GameHook {
         self.phase = Phase::Reading;
         self.line = self.picker.latest().map(Arc::from);
         let path = self.game.as_ref()?.path.clone();
+        // This line arrived before the choice, so no count has it.
+        if let Some(line) = &self.line {
+            self.reader.line(&path, line);
+        }
         self.notice = Some(format!("Reading text from {}.", file_name(&path)));
         Some((path, key))
     }
@@ -434,7 +493,7 @@ impl GameHook {
         let path = self.game.as_ref()?.path.clone();
         self.picker.restart();
         self.line = None;
-        self.comparisons = 0;
+        self.reset_search();
         self.phase = Phase::Choosing;
         Some(path)
     }

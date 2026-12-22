@@ -2433,6 +2433,8 @@ Use one 32-bit game and one 64-bit game.
 6. End the `chibipop.exe hook-host` process. The game continues, and lookup uses OCR.
 7. Quit chibipop. The game continues, and no `hook-host` process stays.
 8. Hook a game that runs as administrator from a normal chibipop. The page names the reason.
+   Hook a game that LunaHook does not support and play for two minutes. The page says that no text
+   matches, and a tray message explains the text box.
 9. Pick a game and click **Use OCR only**. The game comes to the front. Draw a box around the text.
    No `hook-host` process starts. The count grows after each line, and not for the backlog.
 10. Change the size of the game window. The count continues.

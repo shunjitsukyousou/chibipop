@@ -284,6 +284,8 @@ again each time you play. You still point at a word to look it up.
 
 - If the page shows the wrong text, click **Wrong text?** and choose the
   matching line.
+- If the game shows no matching text for about 45 seconds, chibipop adds more
+  general hooks and searches one more time.
 - If no text matches, lookup continues with OCR. Click **Draw text box** and draw
   a box around the text of the game to count what you read. You do this one time
   for each game.

@@ -75,3 +75,19 @@ fn an_export_is_found_by_its_exact_name() {
     assert_eq!(0x7700_0022, find_export(0x7700_0000, "LoadLibraryExW", read).unwrap());
     assert!(find_export(0x7700_0000, "LoadLibrary", read).is_err());
 }
+
+#[test]
+fn a_saved_stream_without_text_starts_a_new_search() {
+    let key = |code: &str| HookKey { code: code.into(), context: 0, subcontext: 0 };
+    let mut picker = Picker::new(Some(key("old")));
+    picker.created(1, key("old"), "old".into());
+    picker.created(2, key("new"), "new".into());
+    assert_eq!(Some(1), picker.chosen());
+    for number in 0..29 {
+        picker.text(2, &format!("彼女は窓の外を見ていた{number}"));
+    }
+    assert_eq!(Some(1), picker.chosen());
+    picker.text(2, "そして次の場面が始まった。");
+    assert_eq!(None, picker.chosen());
+    assert!(picker.needs_screen());
+}
