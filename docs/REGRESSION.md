@@ -2440,7 +2440,13 @@ Use one 32-bit game and one 64-bit game.
 10. Change the size of the game window. The count continues.
 11. Turn on **Send to NihongoTracker** and read for a minute in a linked game. The play session on
     its dashboard shows the characters. No log exists. Click **Log**. The form has the same count.
-12. Quit NihongoTracker. The page says that it is not running. Start it. The count arrives.
+12. Read the first line of a game. The text window opens, and the game keeps the focus. Look up a
+    word in the window, also after a scroll, a resize, a move to another display, and with vertical text.
+    The log shows no OCR for these lookups. Add a card. Its sentence is the sentence of the window.
+13. Close the text window. It stays closed until the next start of a game. The tray opens it again.
+14. Look up a word on a web page in Chrome, Edge, and Firefox. The log shows no OCR. Look up a word in
+    a picture. OCR reads it. Turn off **Read web pages without OCR**. OCR reads the page.
+15. Quit NihongoTracker. The page says that it is not running. Start it. The count arrives.
 
 ---
 

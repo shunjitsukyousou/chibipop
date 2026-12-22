@@ -69,6 +69,29 @@
     </div>
   </div>
 
+  <div class="field-row">
+    <div class="field-label">
+      <div class="field-label-main"><span>Read web pages without OCR</span></div>
+      <div class="field-help">
+        In a browser, chibipop reads the real text under the pointer. Pictures still use OCR.
+      </div>
+    </div>
+    <div class="field-control">
+      <label class="toggle-switch">
+        <input
+          type="checkbox"
+          aria-label="Read web pages without OCR"
+          checked={!cfg.application['browser-ocr']}
+          onchange={(e) => {
+            cfg.application['browser-ocr'] = !e.currentTarget.checked;
+            onDirty();
+          }}
+        />
+        <span class="toggle-slider"></span>
+      </label>
+    </div>
+  </div>
+
   {#if cfg.application['only-in-apps']}
     {#each names as name (name)}
       <div class="field-row">

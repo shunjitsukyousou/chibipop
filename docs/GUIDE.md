@@ -297,6 +297,31 @@ again each time you play. You still point at a word to look it up.
 
 A **Hook this game** shortcut does step 3 for the focused game.
 
+### Use the text window
+
+The text window shows each line of the current game with your reading time, speed,
+and character count. It opens when chibipop reads the first line of a game, and the
+game keeps the focus. You can also open it from the tray with **Game text…**.
+
+Point at a word in the window and look it up as usual. The window tells chibipop
+the exact text, so the lookup needs no OCR and no browser extension.
+
+- **Vertical**, **A+**, **A−**, and **Light** change the text. **On top** keeps the
+  window above the game.
+- **Copy** beside a line copies it.
+- **Clear** removes the lines and starts the count again. NihongoTracker keeps the
+  characters that it already has.
+- To open the window only by hand, turn off **Settings > Game Text > Open with a game**.
+
+### Look up words on web pages
+
+In Chrome, Edge, Firefox, and similar browsers, chibipop asks the browser for the
+text under the pointer. A picture, such as a manga page, still uses OCR. The first
+lookup after the browser starts can also use OCR.
+
+To use OCR for everything, turn off **Read web pages without OCR** in the
+**Where to look up** card.
+
 ### Count the characters that you read
 
 **Settings > Game Text** shows the characters that you read in the current game.

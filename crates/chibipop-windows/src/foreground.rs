@@ -42,6 +42,11 @@ fn executable(process: u32) -> Option<String> {
     Some(String::from_utf16_lossy(&path[..len as usize])).filter(|path| !path.is_empty())
 }
 
+/// Returns the full path of the program of a window.
+pub fn program_of(window: HWND) -> Option<String> {
+    executable(process_id(window))
+}
+
 /// Lists the processes that run one program.
 pub fn processes_of(path: &str) -> Vec<u32> {
     let mut ids = [0u32; 4096];

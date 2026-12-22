@@ -115,6 +115,7 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Anki & Mining** | Checks duplicates with `canAddNotesWithErrorDetail`. Supports `<br>` glossary newlines, kana-only pitch fallback (`pitch_positions` and `pitch_categories`), `main_definition` / `main_definition_html`, dynamic `{expression}[{reading}]` templates with live preview, `anki.edit_before_add` with the Anki Card Editor modal, and Auto-window mining screenshots (captures the window under the lookup anchor by default, with sticky window or crop override). |
 | **Search** | **Dictionary Search** looks up typed words. **Sentence Search** displays a plain clickable sentence with no automatic tokenization or furigana. |
 | **Game text** | Windows only. Reads text straight from a game with the LunaHook files of LunaTranslator. OCR stays the fallback. |
+| **Text window** | Windows only. Shows the lines of the game with your character count, time, and speed. Lookups there and on web pages use the real text without OCR. |
 | **Google Lens** | Windows only. An online text reader for Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
 | **Chosen programs** | Windows only. Limits screen lookup to the programs that you pick. |
 | **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |

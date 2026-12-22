@@ -377,6 +377,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   position in the hooked line. OCR text stays in use when the two do not agree.
 - `hook::reading` counts characters from the hook or from OCR of the text box. A line counts one time,
   and only when it stays long enough to read. Windows captures the box on its own thread.
+- `text::exact` holds text that a program supplies with its place. A hover with this text skips capture
+  and OCR. The text window reports the box of each visible character. A browser answers through UI
+  Automation on a thread of its own, and OCR stays the fallback.
 - `tracker` adds the count to a NihongoTracker play session. It must never make a log.
 
 ## Japanese analysis

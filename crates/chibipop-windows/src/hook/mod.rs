@@ -91,6 +91,8 @@ pub struct HookStatus {
     pub counted: Option<String>,
     pub characters: usize,
     pub tracker: TrackerState,
+    /// The text window opens with a game.
+    pub opens_window: bool,
     pub folder: String,
     pub files_ready: bool,
 }
@@ -403,6 +405,7 @@ impl GameHook {
                     game.processes.remove(&process) && game.processes.is_empty()
                 });
                 if ended {
+                    self.reader.game_ended();
                     self.stop();
                 }
             }
@@ -423,7 +426,7 @@ impl GameHook {
                 self.text_at = Instant::now();
                 if let Some(line) = self.picker.text(id, &text) {
                     if let Some(game) = &self.game {
-                        self.reader.line(&game.path, &line);
+                        self.reader.line(&game.path, &line, true);
                     }
                     self.line = Some(line.into());
                 }
@@ -480,9 +483,9 @@ impl GameHook {
         self.phase = Phase::Reading;
         self.line = self.picker.latest().map(Arc::from);
         let path = self.game.as_ref()?.path.clone();
-        // This line arrived before the choice, so no count has it.
+        // Only OCR of the text box can have counted this line.
         if let Some(line) = &self.line {
-            self.reader.line(&path, line);
+            self.reader.line(&path, line, false);
         }
         self.notice = Some(format!("Reading text from {}.", file_name(&path)));
         Some((path, key))
@@ -525,6 +528,7 @@ impl GameHook {
             counted: Some(self.reader.path().to_string()).filter(|path| !path.is_empty()),
             characters: self.reader.total(),
             tracker: self.reader.tracker_state(),
+            opens_window: !config.keep_window_closed,
             folder: config.folder.clone(),
             files_ready: find_files(&config.folder).is_some(),
         };

@@ -8,6 +8,7 @@
     openHookDownload,
     pickHookFolder,
   } from '../api';
+  import { textAction } from '../text-api';
   import type { HookAction, HookStatus, OpenAppDto } from '../types';
 
   let status = $state<HookStatus | null>(null);
@@ -207,6 +208,33 @@
 </section>
 
 {#if status}
+  <section class="section-card">
+    <h2 class="section-title">Text window</h2>
+    <div class="field-row">
+      <div class="field-label">
+        <div class="field-label-main"><span>Open with a game</span></div>
+        <div class="field-help">
+          Shows each line of the game with your count and speed. Look up words there without OCR.
+        </div>
+      </div>
+      <div class="field-control">
+        <button type="button" onclick={() => run(() => textAction('open'))}>Open now</button>
+        <label class="toggle-switch">
+          <input
+            type="checkbox"
+            aria-label="Open with a game"
+            checked={status.opens_window}
+            onchange={(e) => {
+              const on = e.currentTarget.checked;
+              void run(() => textAction(on ? 'open-with-games' : 'stay-closed'));
+            }}
+          />
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
+    </div>
+  </section>
+
   <section class="section-card">
     <h2 class="section-title">Characters read</h2>
     <div class="field-row">

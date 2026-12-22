@@ -57,6 +57,8 @@ const OCR_CANDIDATES: &[(&str, &str)] = &[
 pub struct WindowPrefs {
     pub x: Option<i32>,
     pub y: Option<i32>,
+    /// The left, top, width, and height of the text window.
+    pub text: Option<[i32; 4]>,
 }
 
 impl WindowPrefs {

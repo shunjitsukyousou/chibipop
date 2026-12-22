@@ -26,6 +26,15 @@ struct Waiting {
     needed: Duration,
 }
 
+/// The relation of new text to the visible line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LineKind {
+    Same,
+    /// The game added text to the line.
+    Grown,
+    New,
+}
+
 /// Counts each line one time.
 #[derive(Debug, Default)]
 pub struct LineCounter {
@@ -36,23 +45,20 @@ pub struct LineCounter {
 
 impl LineCounter {
     /// Takes the visible text. Returns the characters that now count.
-    pub fn read(&mut self, text: &str, now: Instant) -> usize {
+    /// `exact` is true for text without OCR mistakes.
+    pub fn read(&mut self, text: &str, exact: bool, now: Instant) -> usize {
         let count = count_text(text);
-        if count == 0 || text == self.last {
-            return self.settle(now);
-        }
-        let old = count_text(&self.last);
-        if count > old && shown_share(&self.last, text) >= SAME {
-            // The game added text to the visible line.
-            let done = self.settle(now);
-            self.last = text.to_string();
-            self.wait(count - old, count, now);
-            return done;
-        }
-        if count * 5 >= old * 3 && shown_share(text, &self.last) >= SAME {
-            return self.settle(now);
-        }
         let done = self.settle(now);
+        match self.kind(text, exact) {
+            LineKind::Same => return done,
+            LineKind::Grown => {
+                let old = count_text(&self.last);
+                self.last = text.to_string();
+                self.wait(count - old, count, now);
+                return done;
+            }
+            LineKind::New => {}
+        }
         self.waiting = None;
         let known = count >= REMEMBER_FROM
             && self.recent.iter().any(|line| line == text || shown_share(text, line) >= 0.95);
@@ -61,6 +67,22 @@ impl LineCounter {
         }
         self.last = text.to_string();
         done
+    }
+
+    pub fn kind(&self, text: &str, exact: bool) -> LineKind {
+        let (count, old) = (count_text(text), count_text(&self.last));
+        if count == 0 || text == self.last {
+            LineKind::Same
+        } else if exact {
+            let grown = count > old && !self.last.is_empty() && text.starts_with(&self.last);
+            if grown { LineKind::Grown } else { LineKind::New }
+        } else if count > old && shown_share(&self.last, text) >= SAME {
+            LineKind::Grown
+        } else if count * 5 >= old * 3 && shown_share(text, &self.last) >= SAME {
+            LineKind::Same
+        } else {
+            LineKind::New
+        }
     }
 
     /// Returns the characters of a line that stayed long enough.
@@ -83,6 +105,60 @@ impl LineCounter {
         line.characters += added;
         let seconds = (total as f32 / SKIP_SPEED).min(LONGEST_WAIT);
         line.needed = Duration::from_secs_f32(seconds);
+    }
+}
+
+/// The longest time that one line adds to the reading time.
+const LONGEST_READ: Duration = Duration::from_secs(90);
+/// The lines that the text window keeps.
+const KEPT_LINES: usize = 2000;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextLine {
+    pub id: u64,
+    pub text: String,
+}
+
+/// The lines and the reading time of one game.
+#[derive(Debug, Default)]
+pub struct Journal {
+    lines: VecDeque<TextLine>,
+    next: u64,
+    read: Duration,
+    line_at: Option<Instant>,
+}
+
+impl Journal {
+    /// Adds a line. Text that grew replaces the last line and keeps its number.
+    pub fn add(&mut self, kind: LineKind, text: &str, now: Instant) -> Option<TextLine> {
+        match (kind, self.lines.back_mut()) {
+            (LineKind::Same, _) => return None,
+            (LineKind::Grown, Some(last)) => last.text = text.to_string(),
+            _ => {
+                self.read = self.read_time(now);
+                self.line_at = Some(now);
+                self.next += 1;
+                self.lines.push_back(TextLine { id: self.next, text: text.to_string() });
+                if self.lines.len() > KEPT_LINES {
+                    self.lines.pop_front();
+                }
+            }
+        }
+        self.lines.back().cloned()
+    }
+
+    /// Returns the reading time. A long pause counts only up to a limit.
+    pub fn read_time(&self, now: Instant) -> Duration {
+        self.read + self.line_at.map_or(Duration::ZERO, |at| now.duration_since(at).min(LONGEST_READ))
+    }
+
+    pub fn lines(&self) -> Vec<TextLine> {
+        self.lines.iter().cloned().collect()
+    }
+
+    /// Removes the lines and starts a new reading time.
+    pub fn clear(&mut self) {
+        *self = Journal { next: self.next, ..Default::default() };
     }
 }
 

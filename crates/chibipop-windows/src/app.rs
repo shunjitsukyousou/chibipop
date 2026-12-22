@@ -1011,6 +1011,10 @@ pub fn run(
     let mut app_was_blocked = false;
     let mut game_hook = crate::hook::GameHook::default();
     let mut hook_screen: Option<OcrAnswer> = None;
+    let mut pointed = crate::text::pointed::TextUnderPointer::new(worker.trigger().clone());
+    let mut shown_stats = None;
+    // The request waits until the settings process is ready.
+    let mut open_text: Option<bool> = None;
     let mut box_read: Option<(String, OcrAnswer)> = None;
     let (language_tx, language_rx) = mpsc::channel::<Result<LanguageSwitch>>();
     let mut language_pending = false;
@@ -1149,6 +1153,8 @@ pub fn run(
                     force_edit_next_add: &mut force_edit_next_add,
                     analysis: &analysis_service,
                     hooked: game_hook.line(),
+                    pointed: &mut pointed,
+                    browser_ocr: cfg.application.browser_ocr,
                 },
             )
         };
@@ -1258,7 +1264,7 @@ pub fn run(
             app_was_blocked = blocked && focus == crate::foreground::Focus::App;
             blocked
         };
-        let lookup_off = search_focused || app_blocked;
+        let lookup_off = search_focused || app_blocked && !pointed.over_page(cursor_now());
 
         let _ = Hooks::take_back();
         if Hooks::take_escape() {
@@ -1646,7 +1652,7 @@ pub fn run(
                         lines.clone()
                     };
                     if !game_hook.reads(path) {
-                        game_hook.reader.line(path, &joined_text(&lines));
+                        game_hook.reader.line(path, &joined_text(&lines), false);
                     }
                 }
                 if matches!(read, Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected)) {
@@ -1669,7 +1675,37 @@ pub fn run(
                     t.notify("chibipop", &notice);
                 }
             }
+            if game_hook.reader.take_wants_window() && !cfg.hook.keep_window_closed {
+                open_text = Some(false);
+            }
+            if open_text.is_some() {
+                if let Err(error) = settings_child.ensure_running(
+                    config_path, &db_path, settings_ipc.pipe_name(), None,
+                ) {
+                    eprintln!("chibipop: opening the text window failed: {error:#}");
+                    open_text = None;
+                }
+            }
             if settings_ipc.is_connected() {
+                if let Some(focus) = open_text.take() {
+                    settings_ipc.send(&DaemonToClient::ShowTextWindow { focus });
+                }
+                let (all, lines) = game_hook.reader.take_lines();
+                if all || !lines.is_empty() {
+                    settings_ipc.send(&DaemonToClient::TextLines { all, lines });
+                }
+                let path = game_hook.reader.path();
+                let stats = crate::settings_ipc::TextStats {
+                    game: (!path.is_empty()).then(|| path.to_string()),
+                    characters: game_hook.reader.total(),
+                    seconds: game_hook.reader.seconds(),
+                    tracker: game_hook.reader.tracker_state(),
+                    chinese,
+                };
+                if shown_stats.as_ref() != Some(&stats) {
+                    shown_stats = Some(stats.clone());
+                    settings_ipc.send(&DaemonToClient::TextStats { stats });
+                }
                 if let Some(status) = game_hook.status(&cfg.hook) {
                     settings_ipc.send(&DaemonToClient::HookStatus { status });
                 }
@@ -1789,6 +1825,16 @@ pub fn run(
                     ClientToDaemon::SetTracker { on } => {
                         save_hook(config_path, &mut cfg, |hook| hook.tracker = on);
                     }
+                    ClientToDaemon::TextPage { window, page } => pointed.set_page(window, page),
+                    ClientToDaemon::TextWindowOpened => {
+                        game_hook.reader.send_all_lines();
+                        shown_stats = None;
+                    }
+                    ClientToDaemon::OpenTextWindow => open_text = Some(true),
+                    ClientToDaemon::SetTextWindow { on } => {
+                        save_hook(config_path, &mut cfg, |hook| hook.keep_window_closed = !on);
+                    }
+                    ClientToDaemon::ClearText => game_hook.reader.clear(),
                     ClientToDaemon::DrawTextBox { path } => {
                         drive!(Event::DismissRequested);
                         // The game needs a moment to come to the front.
@@ -1876,6 +1922,8 @@ pub fn run(
                                         force_edit_next_add: &mut force_edit_next_add,
                                         analysis: &analysis_service,
                                         hooked: game_hook.line(),
+                                        pointed: &mut pointed,
+                                        browser_ocr: cfg.application.browser_ocr,
                                     },
                                 );
                             }
@@ -2565,6 +2613,7 @@ pub fn run(
                         sentence: None,
                     });
                 }
+                TrayCommand::OpenText => open_text = Some(true),
                 TrayCommand::SwitchLanguage => {
                     if !std::mem::replace(&mut language_pending, true) {
                         spawn_language_switch(config_path, &db_path, &language_tx);
@@ -3272,6 +3321,8 @@ struct Exec<'a> {
     analysis: &'a chibipop::analysis::Service,
     /// The last line of the text hook.
     hooked: Option<Arc<str>>,
+    pointed: &'a mut crate::text::pointed::TextUnderPointer,
+    browser_ocr: bool,
 }
 
 /// Drives one event and its immediate feedback.
@@ -3382,15 +3433,14 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
         // It therefore sends no mask rectangles, and `popup` is unread here.
         // (ARCHITECTURE.md#capture-and-masking).
         Command::RequestLookup { id, point, popup: _, session } => {
-            let _ = x.trigger_tx.send(Trigger {
-                kind: TriggerKind::Hover(Hover {
-                    at: point,
-                    mask: CaptureMask::NONE,
-                    session,
-                    hooked: x.hooked.clone(),
-                }),
-                id,
-            });
+            let hover = Hover {
+                at: point,
+                mask: CaptureMask::NONE,
+                session,
+                hooked: x.hooked.clone(),
+                exact: None,
+            };
+            x.pointed.send(id, hover, x.browser_ocr, x.trigger_tx);
             None
         }
         // Windows excludes its popup at the OS level. The hide flag has no effect.
@@ -3404,6 +3454,7 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
                         mask: CaptureMask::NONE,
                         session,
                         hooked: x.hooked.clone(),
+                        exact: x.pointed.sentence(anchor),
                     }),
                     id,
                 }),
@@ -5094,6 +5145,7 @@ mod tests {
                 mask: CaptureMask::NONE,
                 session,
                 hooked: None,
+                exact: None,
             }),
             id: RequestId(7),
         });

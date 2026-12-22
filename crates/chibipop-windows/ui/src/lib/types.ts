@@ -39,6 +39,7 @@ export type BindAction =
 export interface ApplicationConfig {
   'background-on-close': boolean;
   'only-in-apps': boolean;
+  'browser-ocr': boolean;
   apps: string[];
 }
 
@@ -73,6 +74,7 @@ export interface HookStatus {
   counted: string | null;
   characters: number;
   tracker: 'off' | 'waiting' | 'sent' | 'unlinked' | 'offline';
+  opens_window: boolean;
   folder: string;
   files_ready: boolean;
 }

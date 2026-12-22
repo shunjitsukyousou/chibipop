@@ -1136,6 +1136,9 @@ fn merge_shared_form(
     if form.cfg.application.only_in_apps != form.baseline_cfg.application.only_in_apps {
         catalog.application.only_in_apps = form.cfg.application.only_in_apps;
     }
+    if form.cfg.application.browser_ocr != form.baseline_cfg.application.browser_ocr {
+        catalog.application.browser_ocr = form.cfg.application.browser_ocr;
+    }
     if form.cfg.application.apps != form.baseline_cfg.application.apps {
         catalog.application.apps = form.cfg.application.apps.clone();
     }
@@ -1169,6 +1172,9 @@ fn merge_shared_catalog(
     }
     if before.application.only_in_apps != edited.application.only_in_apps {
         latest.application.only_in_apps = edited.application.only_in_apps;
+    }
+    if before.application.browser_ocr != edited.application.browser_ocr {
+        latest.application.browser_ocr = edited.application.browser_ocr;
     }
     if before.application.apps != edited.application.apps {
         latest.application.apps = edited.application.apps.clone();

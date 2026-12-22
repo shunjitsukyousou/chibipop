@@ -32,6 +32,16 @@ use windows::Win32::System::Pipes::{
 };
 use windows::Win32::UI::WindowsAndMessaging::PostThreadMessageW;
 
+/// The numbers of the text window.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TextStats {
+    pub game: Option<String>,
+    pub characters: usize,
+    pub seconds: u64,
+    pub tracker: crate::hook::TrackerState,
+    pub chinese: bool,
+}
+
 /// Serializable physical-pixel rectangle.
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 pub struct PhysRectDto {
@@ -215,6 +225,12 @@ pub enum ClientToDaemon {
     SetHookFolder { folder: String },
     DrawTextBox { path: String },
     SetTracker { on: bool },
+    /// The visible text of the text window.
+    TextPage { window: usize, page: chibipop::text::exact::Page },
+    TextWindowOpened,
+    OpenTextWindow,
+    SetTextWindow { on: bool },
+    ClearText,
     PopupPlaced {
         #[serde(default)]
         depth: usize,
@@ -301,6 +317,18 @@ pub enum DaemonToClient {
     },
     HookStatus {
         status: crate::hook::HookStatus,
+    },
+    /// Text for the text window. `all` replaces the older lines.
+    TextLines {
+        all: bool,
+        lines: Vec<chibipop::hook::reading::TextLine>,
+    },
+    TextStats {
+        stats: TextStats,
+    },
+    /// Shows the text window. A game keeps the focus when `focus` is false.
+    ShowTextWindow {
+        focus: bool,
     },
     ConfigUpdated,
     ShowWindow {

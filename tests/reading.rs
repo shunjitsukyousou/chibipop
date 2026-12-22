@@ -1,8 +1,9 @@
 //! These tests follow the text of a game from the screen to a character count.
 
-use chibipop::geom::PhysRect;
-use chibipop::hook::reading::{LineCounter, ScreenWatch, TextBox};
+use chibipop::geom::{PhysPoint, PhysRect};
+use chibipop::hook::reading::{Journal, LineCounter, LineKind, ScreenWatch, TextBox};
 use chibipop::hook::HookConfig;
+use chibipop::text::exact::{Page, PageLine, PointedText};
 use std::time::{Duration, Instant};
 
 const FIRST: &str = "「おはよう。今日は早いんだね」";
@@ -13,15 +14,15 @@ fn read_lines_count_once_and_skipped_lines_do_not_count() {
     let start = Instant::now();
     let at = |ms| start + Duration::from_millis(ms);
     let mut counter = LineCounter::default();
-    assert_eq!(0, counter.read(FIRST, at(0)));
-    assert_eq!(12, counter.read(SECOND, at(4000)));
+    assert_eq!(0, counter.read(FIRST, false, at(0)));
+    assert_eq!(12, counter.read(SECOND, false, at(4000)));
     // One misread character is not a new line.
-    assert_eq!(14, counter.read("彼女は窓の外を静かに見でいた。", at(8000)));
+    assert_eq!(14, counter.read("彼女は窓の外を静かに見でいた。", false, at(8000)));
     assert_eq!(0, counter.settle(at(12_000)));
     // The user scrolls back, then skips one line.
-    assert_eq!(0, counter.read(FIRST, at(13_000)));
-    assert_eq!(0, counter.read("これは飛ばされた長い文章です。", at(17_000)));
-    assert_eq!(0, counter.read("そして次の場面が始まった。", at(17_100)));
+    assert_eq!(0, counter.read(FIRST, false, at(13_000)));
+    assert_eq!(0, counter.read("これは飛ばされた長い文章です。", false, at(17_000)));
+    assert_eq!(0, counter.read("そして次の場面が始まった。", false, at(17_100)));
     assert_eq!(12, counter.settle(at(20_000)));
 }
 
@@ -29,10 +30,10 @@ fn read_lines_count_once_and_skipped_lines_do_not_count() {
 fn text_that_grows_counts_only_the_new_part() {
     let start = Instant::now();
     let mut counter = LineCounter::default();
-    counter.read(SECOND, start);
+    counter.read(SECOND, false, start);
     assert_eq!(14, counter.settle(start + Duration::from_secs(4)));
     let page = format!("{SECOND}\n{FIRST}");
-    counter.read(&page, start + Duration::from_secs(5));
+    counter.read(&page, false, start + Duration::from_secs(5));
     assert_eq!(12, counter.settle(start + Duration::from_secs(9)));
 }
 
@@ -68,4 +69,42 @@ fn ocr_waits_until_the_text_stops() {
     // A moving background gets a slow read.
     let reads = (0..20).filter(|i| watch.ready(&picture(300 + i * 20), at(2000 + *i as u64 * 500))).count();
     assert!((1..=3).contains(&reads), "{reads}");
+}
+
+#[test]
+fn the_journal_keeps_lines_and_limits_a_pause() {
+    let start = Instant::now();
+    let at = |s| start + Duration::from_secs(s);
+    let mut journal = Journal::default();
+    let first = journal.add(LineKind::New, FIRST, at(0)).unwrap();
+    let grown = journal.add(LineKind::Grown, &format!("{FIRST}{SECOND}"), at(2)).unwrap();
+    assert_eq!(first.id, grown.id);
+    assert_eq!(None, journal.add(LineKind::Same, FIRST, at(3)));
+    journal.add(LineKind::New, SECOND, at(10));
+    assert_eq!(2, journal.lines().len());
+    assert_eq!(Duration::from_secs(100), journal.read_time(at(5000)));
+}
+
+#[test]
+fn a_page_gives_the_exact_text_under_the_pointer() {
+    let boxes = (0..15).map(|i| [10 + i * 20, 40, 20, 24]).collect();
+    let page = Page { lines: vec![PageLine { text: SECOND.into(), boxes }], vertical: false };
+    let origin = PhysPoint { x: 1000, y: 500 };
+    let PointedText::Text(found) = page.at(PhysPoint { x: 1075, y: 550 }, origin) else {
+        panic!("the pointer is on a character");
+    };
+    assert_eq!((3, Some(PhysRect { x: 1070, y: 540, w: 20, h: 24 })), (found.at, found.anchor()));
+    assert_eq!(SECOND, found.sentence());
+    assert_eq!(PointedText::Blank, page.at(PhysPoint { x: 1075, y: 700 }, origin));
+}
+
+#[test]
+fn an_exact_line_that_repeats_a_part_is_new() {
+    let counter = {
+        let mut counter = LineCounter::default();
+        counter.read("「そうだね、もう行こう」", true, Instant::now());
+        counter
+    };
+    assert_eq!(LineKind::New, counter.kind("「もう行こう」", true));
+    assert_eq!(LineKind::Grown, counter.kind("「そうだね、もう行こう」と言った", true));
 }

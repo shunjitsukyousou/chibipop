@@ -12,6 +12,7 @@ use chibipop::lookup::deconj::Deconjugator;
 use chibipop::lookup::engine::LookupEngine;
 use chibipop::lookup::model::{Dictionary, FakeDictionary};
 use chibipop::present::DictInfo;
+use chibipop::text::exact::{ExactText, PointedText};
 use chibipop::text::layout::{CaptureSize, OcrLine, OcrWord};
 use chibipop::text::mask::{CaptureMask, CaptureMode};
 use chibipop::text::{Frame, OcrEngine, RegionCapture, TextSource};
@@ -280,7 +281,7 @@ fn hover(id: u64) -> Trigger {
 
 fn hover_with_session(id: u64, session: ProfileSession) -> Trigger {
     Trigger {
-        kind: TriggerKind::Hover(Hover { at: AT, mask: CaptureMask::NONE, session, hooked: None }),
+        kind: TriggerKind::Hover(Hover { at: AT, mask: CaptureMask::NONE, session, hooked: None, exact: None }),
         id: RequestId(id),
     }
 }
@@ -294,6 +295,7 @@ fn masked_hover(id: u64, mode: CaptureMode) -> Trigger {
             mask: CaptureMask::for_mode(mode, Some(popup)),
             session: session(),
             hooked: None,
+            exact: None,
         }),
         id: RequestId(id),
     }
@@ -653,7 +655,7 @@ fn wake_fires_after_each_result() {
 /// Return a hover at another point. The hold then asks for another box.
 fn hover_at(id: u64, at: PhysPoint) -> Trigger {
     Trigger {
-        kind: TriggerKind::Hover(Hover { at, mask: CaptureMask::NONE, session: session(), hooked: None }),
+        kind: TriggerKind::Hover(Hover { at, mask: CaptureMask::NONE, session: session(), hooked: None, exact: None }),
         id: RequestId(id),
     }
 }
@@ -999,4 +1001,26 @@ fn a_hooked_line_corrects_a_misread_word() {
     };
     assert_eq!(Some(1), presentation.top.as_ref().map(|card| card.match_len));
     assert_eq!(Some("毎日、朝に食べる。"), presentation.sentence.as_deref());
+}
+
+/// A program that supplies its text needs no capture and no OCR.
+#[test]
+fn exact_text_resolves_without_the_screen() {
+    let (worker, _dicts, log_rx) = spawn(Some("無"), false, None, None);
+    let send = |id, exact| {
+        let mut trigger = hover(id);
+        if let TriggerKind::Hover(hover) = &mut trigger.kind {
+            hover.exact = Some(exact);
+        }
+        worker.trigger().send(trigger).unwrap();
+        worker.results().recv_timeout(TIMEOUT).unwrap().outcome
+    };
+    let anchor = PhysRect { x: 590, y: 290, w: 20, h: 20 };
+    let text = ExactText { text: "朝。食".into(), at: 2, boxes: vec![anchor], vertical: false };
+    let LookupOutcome::Ready { presentation, anchor: found, .. } = send(1, PointedText::Text(text)) else {
+        panic!("the exact text must resolve");
+    };
+    assert_eq!((anchor, Some("食")), (found, presentation.sentence.as_deref()));
+    assert!(matches!(send(2, PointedText::Blank), LookupOutcome::Hide));
+    assert_eq!(vec!["set_language ja"], events(&log_rx));
 }

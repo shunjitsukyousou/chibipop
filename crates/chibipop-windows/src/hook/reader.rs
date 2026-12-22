@@ -2,7 +2,7 @@
 
 use super::TrackerState;
 use chibipop::geom::PhysRect;
-use chibipop::hook::reading::{LineCounter, ScreenWatch};
+use chibipop::hook::reading::{Journal, LineCounter, ScreenWatch, TextLine};
 use chibipop::text::Frame;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -128,6 +128,13 @@ pub struct Reader {
     total: usize,
     camera: Option<Camera>,
     sender: Option<Sender>,
+    journal: Journal,
+    added: Vec<TextLine>,
+    /// The text window needs all lines again.
+    replaced: bool,
+    /// This game already opened the text window.
+    opened: bool,
+    wants_window: bool,
 }
 
 impl Reader {
@@ -161,14 +168,56 @@ impl Reader {
             self.settle();
             self.path = path.to_string();
             self.counter = LineCounter::default();
-            self.total = 0;
+            self.clear();
+            self.opened = false;
         }
     }
 
-    /// Takes one line of the game at `path`.
-    pub fn line(&mut self, path: &str, text: &str) {
+    /// Removes the lines and starts a new count. The tracker keeps its characters.
+    pub fn clear(&mut self) {
+        self.total = 0;
+        self.journal.clear();
+        self.added.clear();
+        self.replaced = true;
+    }
+
+    /// The next line of this game opens the text window again.
+    pub fn game_ended(&mut self) {
+        self.opened = false;
+    }
+
+    /// Returns true one time for each start of a game.
+    pub fn take_wants_window(&mut self) -> bool {
+        std::mem::take(&mut self.wants_window)
+    }
+
+    /// Returns all lines after a change of the game, else the new lines.
+    pub fn take_lines(&mut self) -> (bool, Vec<TextLine>) {
+        let added = std::mem::take(&mut self.added);
+        if std::mem::take(&mut self.replaced) {
+            (true, self.journal.lines())
+        } else {
+            (false, added)
+        }
+    }
+
+    pub fn send_all_lines(&mut self) {
+        self.replaced = true;
+    }
+
+    pub fn seconds(&self) -> u64 {
+        self.journal.read_time(Instant::now()).as_secs()
+    }
+
+    /// Takes one line of the game at `path`. `exact` is false for OCR text.
+    pub fn line(&mut self, path: &str, text: &str, exact: bool) {
         self.follow(path);
-        let characters = self.counter.read(text, Instant::now());
+        if !std::mem::replace(&mut self.opened, true) {
+            self.wants_window = true;
+        }
+        let now = Instant::now();
+        self.added.extend(self.journal.add(self.counter.kind(text, exact), text, now));
+        let characters = self.counter.read(text, exact, now);
         self.add(characters);
     }
 

@@ -60,6 +60,8 @@ pub struct HookConfig {
     pub tracker: bool,
     /// The address of NihongoTracker. Empty means this computer.
     pub tracker_url: String,
+    /// Opens the text window only on request.
+    pub keep_window_closed: bool,
     pub games: Vec<HookedGame>,
 }
 

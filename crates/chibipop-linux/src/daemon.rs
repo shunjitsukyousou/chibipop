@@ -2821,6 +2821,7 @@ impl App {
                     mask: pending.mask,
                     session: pending.session.clone(),
                     hooked: None,
+                    exact: None,
                 }),
                 pending.id,
             );
@@ -2967,7 +2968,7 @@ impl App {
                 }
                 match CaptureMask::for_rects(self.capture_mode(), &rectangles) {
                     Ok(mask) => {
-                        self.send_trigger(TriggerKind::Hover(Hover { at: point, mask, session, hooked: None }), id);
+                        self.send_trigger(TriggerKind::Hover(Hover { at: point, mask, session, hooked: None, exact: None }), id);
                     }
                     Err(error) => self.feed(Event::LookupResult {
                         id, outcome: LookupOutcome::Failed(error.to_string()),

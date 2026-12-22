@@ -4,6 +4,7 @@ mod ipc;
 mod meikiocr;
 mod popup;
 mod search;
+mod text_window;
 
 use std::path::PathBuf;
 
@@ -220,6 +221,22 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                         }
                         let _ = handle.emit("settings://hook-status", status);
                     }
+                    DaemonToClient::TextLines { all, lines } => {
+                        let _ = handle.emit_to(text_window::LABEL, "text://lines", (all, lines));
+                    }
+                    DaemonToClient::TextStats { stats } => {
+                        let _ = handle.emit_to(text_window::LABEL, "text://stats", stats);
+                    }
+                    DaemonToClient::ShowTextWindow { focus } => {
+                        let app = handle.clone();
+                        if let Err(e) = handle.run_on_main_thread(move || {
+                            if let Err(e) = text_window::show(&app, focus) {
+                                eprintln!("chibipop: opening the text window failed: {e}");
+                            }
+                        }) {
+                            eprintln!("chibipop: scheduling the text window: {e}");
+                        }
+                    }
                     DaemonToClient::ConfigUpdated => {
                         let _ = handle.emit("settings://external-config-updated", ());
                     }
@@ -397,6 +414,11 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                     }
                     return;
                 }
+                if label == text_window::LABEL {
+                    api.prevent_close();
+                    text_window::close(window);
+                    return;
+                }
                 let mut prefs = WindowPrefs::load(&st.window_prefs_path);
                 if let Ok(pos) = window.outer_position() {
                     prefs.x = Some(pos.x);
@@ -453,6 +475,10 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::hook_action,
             commands::open_hook_download,
             commands::pick_hook_folder,
+            text_window::text_page,
+            text_window::text_action,
+            text_window::text_on_top,
+            text_window::copy_text,
         ])
         .run(tauri::generate_context!())
         .map_err(|e| anyhow::anyhow!("running settings window: {e}"))?;

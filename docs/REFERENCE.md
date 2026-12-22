@@ -683,12 +683,14 @@ ranking_strategy = "best-rank"
 background-on-close = false
 only-in-apps = false            # Windows: look up only in `apps`
 apps = []                       # executable names, such as "game.exe"
+browser-ocr = false             # Windows: true = OCR in browsers instead of the page text
 
 [hook]                          # Windows: text from games
 folder = ""                     # LunaTranslator folder; empty = `lunahook` beside the program
 
 tracker = false                 # send the character count to NihongoTracker
 tracker-url = ""                # empty = http://127.0.0.1:3000
+keep-window-closed = false      # true = the text window opens only by hand
 
 [[hook.games]]                  # one entry for each remembered game
 path = 'D:\Games\example\game.exe'

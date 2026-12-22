@@ -28,6 +28,7 @@ const ID_SEARCH: u32 = 1004;
 const ID_QUIT: u32 = 1003;
 const ID_LOOKUP_LOG: u32 = 1005;
 const ID_LANGUAGE: u32 = 1006;
+const ID_TEXT: u32 = 1007;
 const ID_PROFILE_BASE: u32 = 2000;
 
 /// The icon id. This process adds one icon only.
@@ -47,6 +48,8 @@ fn left_click_command(event: u32) -> Option<TrayCommand> {
 pub enum TrayCommand {
     OpenSettings,
     OpenSearch,
+    /// Opens the window with the text of the game.
+    OpenText,
     /// Switches between Japanese and Chinese.
     SwitchLanguage,
     SetDefaultProfile(String),
@@ -411,6 +414,7 @@ fn menu_command(profiles: &[TrayProfile], command: u32) -> Option<TrayCommand> {
     match command {
         ID_SETTINGS => Some(TrayCommand::OpenSettings),
         ID_SEARCH => Some(TrayCommand::OpenSearch),
+        ID_TEXT => Some(TrayCommand::OpenText),
         ID_LANGUAGE => Some(TrayCommand::SwitchLanguage),
         ID_LOOKUP_LOG => Some(TrayCommand::ToggleLookupLog),
         ID_QUIT => Some(TrayCommand::Quit),
@@ -457,6 +461,8 @@ unsafe fn populate_menu(
     unsafe {
         AppendMenuW(hmenu, MF_STRING, ID_SEARCH as usize, w!("Dictionary search…"))
             .context("AppendMenuW Search")?;
+        AppendMenuW(hmenu, MF_STRING, ID_TEXT as usize, w!("Game text…"))
+            .context("AppendMenuW Text")?;
         AppendMenuW(
             hmenu,
             MF_STRING,

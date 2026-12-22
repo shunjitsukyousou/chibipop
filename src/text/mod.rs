@@ -5,6 +5,7 @@
 //! Each platform bin crate contains its implementation.
 //! This module contains no platform code.
 
+pub mod exact;
 pub mod layout;
 pub mod sentence;
 pub mod mask;

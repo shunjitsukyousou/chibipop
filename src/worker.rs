@@ -11,6 +11,7 @@ use crate::lookup::enabled::EnabledDictionary;
 use crate::lookup::engine::LookupEngine;
 use crate::lookup::model::Dictionary;
 use crate::present::{self, DictInfo, OcrSurface, PresentConfig};
+use crate::text::exact::PointedText;
 use crate::text::layout::{CaptureSize, OcrLine, Orientation, Resolved};
 use crate::text::mask::CaptureMask;
 use crate::text::sentence;
@@ -33,6 +34,8 @@ pub struct Hover {
     pub session: ProfileSession,
     /// The line that a game hook sent last.
     pub hooked: Option<Arc<str>>,
+    /// The text that a program supplies for this point. `None` uses OCR.
+    pub exact: Option<PointedText>,
 }
 
 /// One sentence probe for an Anki add.
@@ -47,6 +50,8 @@ pub struct SentenceProbe {
     pub session: ProfileSession,
     /// The line that a game hook sent last.
     pub hooked: Option<Arc<str>>,
+    /// The sentence when a program supplied the hovered text.
+    pub exact: Option<String>,
 }
 
 /// The Worker accepts lookups, state changes, and cache maintenance requests.
@@ -256,7 +261,7 @@ enum Pre {
     Reload(RequestId, WorkerSettings),
     Freeze(RequestId, PhysPoint),
     Thaw(RequestId),
-    Sentence(RequestId, SentenceProbe),
+    Sentence(RequestId, Box<SentenceProbe>),
     CacheBust(RequestId, mpsc::Sender<std::result::Result<Vec<DictInfo>, String>>),
     ReleaseDict(RequestId, mpsc::Sender<()>),
 }
@@ -341,7 +346,7 @@ fn drain(
         TriggerKind::Reload(s) => pre.push(Pre::Reload(t.id, *s)),
         TriggerKind::Freeze(at) => pre.push(Pre::Freeze(t.id, at)),
         TriggerKind::Thaw => pre.push(Pre::Thaw(t.id)),
-        TriggerKind::Sentence(probe) => pre.push(Pre::Sentence(t.id, probe)),
+        TriggerKind::Sentence(probe) => pre.push(Pre::Sentence(t.id, Box::new(probe))),
         TriggerKind::CacheBust(reply) => pre.push(Pre::CacheBust(t.id, reply)),
         TriggerKind::ReleaseDict(reply) => pre.push(Pre::ReleaseDict(t.id, reply)),
         TriggerKind::Hover(h) => lookup = Some((t.id, Lookup::Hover(Box::new(h)))),
@@ -608,7 +613,7 @@ fn worker_main(
                     if let Some(hook) = &mut serve {
                         hook(&source, Some(&probe.session));
                     }
-                    let outcome = resolve_sentence_safe(&mut source, probe);
+                    let outcome = resolve_sentence_safe(&mut source, *probe);
                     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
                     eprintln!(
                         "chibipop: worker stage=sentence id={} outcome={} elapsed_ms={elapsed_ms:.3}",
@@ -696,6 +701,16 @@ fn resolve_trigger(
     state: &ProfileRequestSettings,
     hover: Hover,
 ) -> LookupOutcome {
+    match &hover.exact {
+        Some(PointedText::Blank) => return LookupOutcome::Hide,
+        Some(PointedText::Text(exact)) => {
+            let Some(resolved) = exact.resolve() else { return LookupOutcome::Hide };
+            let sentence = || exact.sentence().to_string();
+            let log = PresentLog { request_id: Some(id), outline_match: false };
+            return present_lookup(dict, engine, state, &resolved, sentence, Vec::new(), log);
+        }
+        None => {}
+    }
     if state.sentence_mode == SentenceMode::Static {
         if let Some(region) = state.static_region {
             return resolve_static(id, source, dict, engine, state, hover, region);
@@ -818,6 +833,9 @@ fn resolve_static(
 ///
 /// The Controller keeps the hover-time sentence when this read fails or finds no anchor word.
 fn resolve_sentence(source: &mut TextSource, probe: SentenceProbe) -> LookupOutcome {
+    if probe.exact.is_some() {
+        return LookupOutcome::Sentence(probe.exact);
+    }
     match source.read_sentence(probe.anchor, probe.orientation, probe.mask) {
         Ok(text) => {
             // The probe can misread the same characters as the hover.
@@ -1161,6 +1179,7 @@ mod tests {
                     mask: CaptureMask::NONE,
                     session: test_session(),
                     hooked: None,
+                    exact: None,
                 }),
                 id: RequestId(1),
             })
@@ -1181,6 +1200,7 @@ mod tests {
                     mask: CaptureMask::NONE,
                     session: test_session(),
                     hooked: None,
+                    exact: None,
                 }),
                 id: RequestId(2),
             })
@@ -1251,6 +1271,7 @@ mod tests {
                     mask: CaptureMask::NONE,
                     session: cache_test_session(),
                     hooked: None,
+                    exact: None,
                 }),
             })
             .unwrap();

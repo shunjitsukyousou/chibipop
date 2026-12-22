@@ -43,6 +43,8 @@ pub struct ApplicationConfig {
     pub only_in_apps: bool,
     /// Executable names, such as `game.exe`.
     pub apps: Vec<String>,
+    /// Uses OCR in browsers instead of the text of the page.
+    pub browser_ocr: bool,
 }
 
 impl ApplicationConfig {
