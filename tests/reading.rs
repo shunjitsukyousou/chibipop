@@ -3,7 +3,7 @@
 use chibipop::geom::{PhysPoint, PhysRect};
 use chibipop::hook::reading::{Journal, LineCounter, LineKind, ScreenWatch, TextBox};
 use chibipop::hook::HookConfig;
-use chibipop::text::exact::{Page, PageLine, PointedText};
+use chibipop::text::exact::{is_furigana, Page, PageLine, PointedText};
 use std::time::{Duration, Instant};
 
 const FIRST: &str = "「おはよう。今日は早いんだね」";
@@ -107,4 +107,14 @@ fn an_exact_line_that_repeats_a_part_is_new() {
     };
     assert_eq!(LineKind::New, counter.kind("「もう行こう」", true));
     assert_eq!(LineKind::Grown, counter.kind("「そうだね、もう行こう」と言った", true));
+}
+
+#[test]
+fn furigana_is_found_by_its_size_in_rows_and_columns() {
+    let rect = |w, h| PhysRect { x: 0, y: 0, w, h };
+    assert!(is_furigana(rect(12, 14), rect(24, 26)));
+    assert!(is_furigana(rect(14, 12), rect(26, 24)));
+    // A narrow letter and a character without a box stay in the text.
+    assert!(!is_furigana(rect(6, 26), rect(24, 26)));
+    assert!(!is_furigana(rect(0, 0), rect(24, 26)));
 }

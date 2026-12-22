@@ -59,6 +59,13 @@ impl ExactText {
     }
 }
 
+/// Returns true for a character of furigana beside text of the size of `base`.
+/// Furigana has about half the size, in a row or in a column.
+pub fn is_furigana(found: PhysRect, base: PhysRect) -> bool {
+    let size = |rect: PhysRect| rect.w.max(rect.h);
+    found.w > 0 && found.h > 0 && size(found) * 10 < size(base) * 7
+}
+
 /// One visible line of the text window.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageLine {

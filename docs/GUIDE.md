@@ -316,7 +316,7 @@ the exact text, so the lookup needs no OCR and no browser extension.
 ### Look up words on web pages
 
 In Chrome, Edge, Firefox, and similar browsers, chibipop asks the browser for the
-text under the pointer. A picture, such as a manga page, still uses OCR. The first
+text under the pointer and ignores furigana. A picture, such as a manga page, still uses OCR. The first
 lookup after the browser starts can also use OCR.
 
 To use OCR for everything, turn off **Read web pages without OCR** in the

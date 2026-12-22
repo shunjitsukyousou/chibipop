@@ -2,10 +2,11 @@
 
 use chibipop::controller::RequestId;
 use chibipop::geom::{PhysPoint, PhysRect};
-use chibipop::text::exact::{ExactText, Page, PointedText};
+use chibipop::text::exact::{is_furigana, ExactText, Page, PointedText};
 use chibipop::worker::{Trigger, TriggerKind};
 use std::path::Path;
 use std::sync::{mpsc, Arc, Mutex};
+use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, POINT};
 use windows::Win32::Graphics::Gdi::ClientToScreen;
 use windows::Win32::System::Com::{
@@ -26,8 +27,10 @@ const BROWSERS: [&str; 10] = [
 const BROWSER_MS: u32 = 200;
 const BEFORE: i32 = 200;
 const AFTER: i32 = 200;
-/// The characters with a box. A longer match keeps a shorter highlight.
-const BOXES: usize = 12;
+/// The characters on each side with a check for furigana.
+const CHECKED: usize = 40;
+/// The longest time for these checks.
+const CHECK_LIMIT: Duration = Duration::from_millis(120);
 
 type LastSentence = Arc<Mutex<Option<(PhysRect, String)>>>;
 
@@ -201,18 +204,63 @@ unsafe fn browser_text(
             return Ok(None);
         }
 
+        let end = Instant::now() + CHECK_LIMIT;
         let mut boxes = vec![first];
-        let next = character.Clone()?;
-        while boxes.len() < BOXES.min(after.chars().count()) {
-            if next.Move(TextUnit_Character, 1)? != 1 {
-                break;
-            }
-            let Some(found) = bounds(&next)? else { break };
+        let mut kept: String = after.chars().take(1).collect();
+        let forward = walk(&character, 1, after.chars().skip(1), first, end)?;
+        for &(c, found) in &forward.kept {
+            kept.push(c);
             boxes.push(found);
         }
+        kept.extend(after.chars().skip(1 + forward.seen));
+        let after = kept;
+        let backward = walk(&character, -1, before.chars().rev(), first, end)?;
+        let far = before.chars().count() - backward.seen;
+        let before: String = before.chars().take(far)
+            .chain(backward.kept.iter().rev().map(|&(c, _)| c)).collect();
         let vertical = matches!(boxes[..], [a, b, ..] if b.y > a.y && (b.x - a.x).abs() < a.w / 2);
         Ok(Some(ExactText { at: before.chars().count(), text: before + &after, boxes, vertical }))
     }
+}
+
+#[derive(Default)]
+struct Walk {
+    /// The characters without furigana, from the nearest one.
+    kept: Vec<(char, PhysRect)>,
+    seen: usize,
+}
+
+/// Reads the boxes of the next characters and drops furigana.
+///
+/// # Safety
+/// COM must be ready on this thread, and `from` must belong to it.
+unsafe fn walk(
+    from: &IUIAutomationTextRange,
+    step: i32,
+    text: impl Iterator<Item = char>,
+    base: PhysRect,
+    end: Instant,
+) -> windows::core::Result<Walk> {
+    let mut walk = Walk::default();
+    // SAFETY: the range stays on this thread and lives through its calls.
+    unsafe {
+        let range = from.Clone()?;
+        for c in text.take(CHECKED) {
+            if c == '\n' || Instant::now() >= end || range.Move(TextUnit_Character, step)? != step {
+                break;
+            }
+            // Some characters take two steps. The boxes then no longer fit the text.
+            if range.GetText(2)? != c.to_string().as_str() {
+                break;
+            }
+            let Some(found) = bounds(&range)? else { break };
+            walk.seen += 1;
+            if !is_furigana(found, base) {
+                walk.kept.push((c, found));
+            }
+        }
+    }
+    Ok(walk)
 }
 
 /// Finds the character that contains the point. A browser gives the nearest gap,
