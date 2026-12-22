@@ -41,6 +41,7 @@ Raise the Linux ceiling only in a reviewed pull request.
 Cases 1.31-1.47 cover Search, hover, clipboard, furigana, sentence-field,
 audit-isolation, cache invalidation, profile catalog, Inflection chain setting, Follow pointer lock behavior,
 Hold and Toggle binds, and the bind conflict warning.
+Case 1.42a covers the recommended Dictionary download.
 Cases 1.30.11-1.30.16 and 1.30.18 cover screenshot modes, saved targets, and picture format.
 Existing settings, plugin, and live-log cases retain their identifiers.
 Record the exact feature-bearing revision.
@@ -2312,6 +2313,24 @@ Keep a Search window open beside the popup. Record the database, library, config
 
 **Evidence and cleanup.** Record status text, screenshots, hashes, tested revision, and executable hash per ID.
 Restore only disposable fixture changes.
+
+---
+
+<a id="case-1-42a"></a>
+### 1.42a Recommended Dictionary download
+
+Run these cases on Windows with a disposable install and an internet connection.
+
+| ID | Case | Steps and expected result |
+|---|---|---|
+| 1.42a | First install | Start with an empty library. Open **Quick Setup** and click **Download all**. Each row must show its progress, then **Downloaded**. The build must start without a click on Apply. The list must close, and a lookup must work without a restart. |
+| 1.42a.1 | Skip and retry | Remove one recommended Dictionary and click Apply. The list must return with **Download missing (1)**. Click it. Only the missing row must download. |
+| 1.42a.2 | Failure | Disconnect the network and click the button. Each missing row must show **Failed** with a reason. The library and the database must stay unchanged. |
+| 1.42a.3 | Unsaved changes | Change a popup setting without Apply, then download. The status line must ask for Apply. The popup setting must not save before that click. |
+| 1.42a.4 | No automatic download | Start chibipop with an empty library and do not click. It must not connect to a dictionary publisher. |
+
+**Evidence and cleanup.** Record the status text, screenshots, and tested revision.
+Delete the disposable install.
 
 ---
 

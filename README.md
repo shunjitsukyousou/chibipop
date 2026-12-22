@@ -42,7 +42,7 @@ On Windows, `chibipop.exe` is a single binary with an embedded Tauri v2 and Svel
 - Windows 10 or 11, or Linux with a Wayland desktop (Hyprland, Sway, or KDE Plasma).
 - Windows: Japanese optical character recognition (OCR) in Windows Settings under Time & language, or MeikiOCR (1-click install inside chibipop).
 - Linux: a Japanese font such as Noto Sans CJK, GNU C Library (glibc) 2.39 or newer, and `libstdc++` with `GLIBCXX_3.4.31`.
-- A dictionary archive. chibipop includes no dictionary. Download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
+- A dictionary. chibipop includes no dictionary. On Windows, **Quick Setup** can download the recommended dictionaries. To add one yourself, download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
 - Optional: Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on to create flashcards.
 
 ## Install ~
@@ -66,7 +66,7 @@ The extracted folder holds `chibipop` (`chibipop.exe` on Windows). On Nix, `nix 
 
 ### 2. Add a dictionary
 
-On Windows, double-click `chibipop.exe`. The **Quick Setup** dashboard opens in Simple Mode. Add your dictionary `.zip` file and wait for the build to finish.
+On Windows, double-click `chibipop.exe`. The **Quick Setup** dashboard opens in Simple Mode. Click **Download all** under **Recommended dictionaries**, or add your own dictionary `.zip` file. Wait for the build to finish.
 
 On Linux, run:
 
@@ -129,6 +129,7 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 - chibipop uses the internet only when you click **Check for updates** or opt into 1-click **Install meikiocr**.
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
+- On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.
 
 > GNOME cannot show the popup yet. chibipop does not support X11.
 
@@ -172,3 +173,5 @@ cargo test --workspace --exclude chibipop-windows
 GPL-3.0-or-later © stellarie. Made with ♡ (≧∀≦)
 
 The Linux build includes the [meikiocr](https://github.com/rtr46/meikiocr) models under LGPL-3.0. See [`LICENSE.md`](crates/chibipop-linux/models/meiki/LICENSE.md). Both builds include the IPADIC model for Japanese analysis. See [`COPYING`](data/ipadic/COPYING) and [`NOTICE`](data/ipadic/NOTICE). chibipop includes no dictionaries. Each dictionary has its own license.
+
+The recommended dictionary list and its download checks are adapted from [Hachidori](https://github.com/bee-san/hachidori) (GPL-3.0-or-later).

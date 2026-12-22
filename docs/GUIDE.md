@@ -45,7 +45,24 @@ Get a dictionary before you start chibipop.
 Each dictionary is a `.zip` file in **Yomitan format**. chibipop reads
 these files directly. You do not need to install Yomitan.
 
-**Where to start.** Choose a definition dictionary from this table.
+**Recommended dictionaries (Windows).** chibipop can download these five
+Japanese dictionaries for you. Click **Download all** in **Quick Setup** or
+on the **Dictionaries** tab.
+
+| Dictionary | Contents |
+|---|---|
+| [Jitendex](https://jitendex.org/) | Japanese to English words |
+| [JMnedict for Yomitan](https://github.com/yomidevs/jmdict-yomitan) | names |
+| [Bee's Ultimate Kanji Dictionary](https://github.com/bee-san/bees-ultimate-kanji-dictionary) | single kanji |
+| [Jiten Frequency Dictionary](https://jiten.moe/frequency-dictionaries) | word frequency |
+| [Bee's Ultimate Grammar Dictionary](https://github.com/bee-san/bees-ultimate-grammar-dictionary) | grammar points |
+
+Each file comes from its publisher, not from chibipop. Each dictionary has
+its own license. The download needs about 100 MB, and the finished database
+needs about 900 MB. See
+[Managing your dictionaries](#6-managing-your-dictionaries).
+
+**Your own choice.** You can also choose a definition dictionary from this table.
 
 | Dictionary | Language | License |
 |---|---|---|
@@ -87,9 +104,13 @@ On Nix, you can use the [flake](#nix) instead.
 ### Windows
 
 1. Double-click `chibipop.exe` in the extracted folder.
-2. On the **Dictionaries** tab, click **Add…**.
-3. Select the dictionary `.zip` files from your download folder.
-4. Click **Apply**.
+2. In **Quick Setup**, click **Download all** under **Recommended dictionaries**.
+
+To use your own files instead:
+
+1. On the **Dictionaries** tab, click **+ Add .zip dictionary...**.
+2. Select the dictionary `.zip` files from your download folder.
+3. Click **Apply**.
 
 On a new install, chibipop opens settings because no dictionary database
 exists. The first build can take a few minutes. chibipop starts lookup live
@@ -326,6 +347,18 @@ An explicit empty role list stays empty.
 Click **Apply** to update the database in place. You can continue to use
 the popup during the update. A frequency dictionary change also updates
 the ranking.
+
+**Recommended dictionaries (Windows).** The **Recommended dictionaries** list
+shows while one of the five is missing.
+
+- The download skips each one that the library already holds.
+- chibipop downloads one archive at a time. A failure does not stop the others.
+- **Download missing** tries only the missing ones again.
+- chibipop checks the final address, title, update source, revision, and
+  contents of each archive. It does not import an archive that fails a check.
+- chibipop applies the new dictionaries when the download ends. If you have
+  other unsaved changes, it waits for you to click **Apply**.
+- chibipop does not update a dictionary after the import.
 
 **Linux.** Change the dictionary list on the **Dictionaries** tab.
 Click **Rebuild** to import the listed archives. The rebuild reads every

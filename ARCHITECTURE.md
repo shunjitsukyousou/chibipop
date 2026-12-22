@@ -18,6 +18,7 @@ src/                    Core lib `chibipop`: all behavior, no OS calls.
   analysis/             Japanese analysis over the committed IPADIC model.
   select/               Card selection state and the Gesture machine.
   config.rs settings.rs Shared Config and SettingsForm.
+  recommended.rs        Recommended Dictionary catalogue and checked download.
   present.rs            Unmeasured view model fed to the layout pass.
 crates/chibipop-linux/src/    Linux bin: a calloop daemon.
   capture/ cursor/      Capture backends; cursor channel rungs.
@@ -502,6 +503,15 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - New imports enter the edited profile's term and pitch lists as enabled.
   Other explicit profile lists add them as disabled. Shared frequency lists add them as enabled.
 - The identity of a Dictionary is its exact installed name.
+- `recommended::SOURCES` is the fixed catalogue of five recommended Dictionaries. Windows Settings
+  downloads the missing ones only after a click. No start-up or background path downloads one.
+- The client accepts HTTPS only. `recommended::download` accepts an archive when the final URL, title,
+  update index, revision, and role match its catalogue entry. A rejected archive never reaches the library.
+- A recommended Dictionary counts as installed when a library or staged archive declares its exact
+  `indexUrl`. The dated titles of Jitendex and JMnedict cannot identify them.
+- Downloads run one at a time in a temporary folder. The UI stages the accepted archives through the
+  ordinary import path. It applies them at once only when the draft has no other changes.
+- The Linux settings window does not offer this download. The catalogue is in core for both platforms.
 - `term.freq` is a denormalized column. The hot lookup path reads it without a join.
 - Reindex is an in-place SQL transaction that must never read an archive. It runs after
   every change to strategy, order, or enabled state.

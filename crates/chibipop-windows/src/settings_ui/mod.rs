@@ -408,6 +408,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::apply_settings,
             commands::profile_action,
             commands::pick_dictionary_archives,
+            commands::download_recommended_dictionaries,
             commands::dictionary_stage_add,
             commands::dictionary_stage_remove,
             commands::repair_dictionary_db,

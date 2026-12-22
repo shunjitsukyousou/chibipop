@@ -16,7 +16,7 @@
       <div class="banner warn">
         <div class="banner-content">
           <span class="banner-badge">Setup</span>
-          <span>No definition dictionaries are installed yet. Add a Yomitan .zip dictionary to enable lookups.</span>
+          <span>No definition dictionaries are installed yet. Download the recommended dictionaries or add a Yomitan .zip dictionary to enable lookups.</span>
         </div>
         <button type="button" onclick={() => onNavigate('dictionaries')}>Open Dictionaries</button>
       </div>

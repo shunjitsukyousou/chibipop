@@ -9,6 +9,7 @@ use chibipop::anki;
 use chibipop::config::{self, Bind, FieldMapping, Platform, ProfileData, ResolvedConfig};
 use chibipop::library::{Library, Role};
 use chibipop::present::DictInfo;
+use chibipop::recommended;
 use chibipop::settings::{self, DictRow, DictionaryWork, SettingsForm};
 use chibipop::ui::css;
 use chibipop::ui::theme::Theme;
@@ -142,6 +143,31 @@ pub struct StagedAddDto {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendedDto {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub url: String,
+    pub installed: bool,
+}
+
+/// Reports the state of one recommended download.
+#[derive(Debug, Clone, Serialize)]
+pub struct RecommendedProgressEvent {
+    pub id: String,
+    pub phase: &'static str,
+    pub received: u64,
+    pub total: Option<u64>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct RecommendedResultDto {
+    pub paths: Vec<String>,
+    pub failed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OcrLanguageDto {
     pub tag: String,
     pub label: String,
@@ -181,6 +207,7 @@ pub struct SettingsStateDto {
     pub pitch: Vec<DictRowDto>,
     pub staged_adds: Vec<StagedAddDto>,
     pub staged_removes: Vec<String>,
+    pub recommended: Vec<RecommendedDto>,
     pub unreadable: Vec<String>,
     pub library_empty: bool,
     pub db_exists: bool,
@@ -434,9 +461,21 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
     let db_exists = state.dict_path.is_file();
     let stale_entries = settings::stale_order_entries(&form.catalog, &inner.dicts);
     let sources = dictionary::load_sources(&state.dict_path);
-    let drift_notice = Library::load(&state.library_dir).ok().and_then(|lib| {
-        dictionary::clean_drift_notice(sources.as_deref(), &lib)
-    });
+    let library = Library::load(&state.library_dir).ok();
+    let drift_notice = library
+        .as_ref()
+        .and_then(|lib| dictionary::clean_drift_notice(sources.as_deref(), lib));
+    let installed = installed_recommended(state, form, library.as_ref());
+    let recommended = recommended::SOURCES
+        .iter()
+        .map(|source| RecommendedDto {
+            id: source.id.to_string(),
+            name: source.name.to_string(),
+            description: source.description.to_string(),
+            url: source.publisher_url.to_string(),
+            installed: installed.contains(&source.id),
+        })
+        .collect();
 
     let field_map = form
         .field_map
@@ -470,6 +509,7 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
         pitch: to_rows(&form.pitch),
         staged_adds,
         staged_removes: form.staged_removes.clone(),
+        recommended,
         unreadable: form.unreadable.clone(),
         library_empty: form.library_empty,
         db_exists,
@@ -489,6 +529,21 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
         },
         pending_sentence: inner.pending_sentence.clone(),
     }
+}
+
+/// Returns the recommended sources in the library or staged for it.
+fn installed_recommended(
+    state: &AppState,
+    form: &SettingsForm,
+    library: Option<&Library>,
+) -> Vec<&'static str> {
+    let archives: Vec<PathBuf> = library
+        .into_iter()
+        .flat_map(|lib| lib.entries.iter())
+        .map(|entry| state.library_dir.join(&entry.file))
+        .chain(form.staged_adds.iter().map(|add| add.source.clone()))
+        .collect();
+    recommended::installed(archives.iter().map(PathBuf::as_path))
 }
 
 /// Copies UI draft values into `SettingsForm`.
@@ -734,6 +789,7 @@ pub fn apply_settings(
         inner.dicts = new_dicts.clone();
         if had_staged {
             inner.form.clear_staged();
+            let _ = std::fs::remove_dir_all(recommended_dir());
         }
         inner
             .form
@@ -832,6 +888,59 @@ pub fn pick_dictionary_archives(app: AppHandle) -> Result<Vec<String>, String> {
         .filter_map(|fp| fp.into_path().ok())
         .map(|p| p.to_string_lossy().into_owned())
         .collect())
+}
+
+/// Downloads the missing recommended archives, one at a time.
+///
+/// The caller stages the returned paths. A failure does not stop the others.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn download_recommended_dictionaries(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<RecommendedResultDto, String> {
+    let library = Library::load(&state.library_dir).map_err(|e| format!("{e:#}"))?;
+    let installed = {
+        let inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
+        installed_recommended(&state, &inner.form, Some(&library))
+    };
+    let missing: Vec<_> = recommended::SOURCES
+        .iter()
+        .filter(|source| !installed.contains(&source.id))
+        .collect();
+    let emit = |id: &str, phase, received, total, error| {
+        let _ = app.emit(
+            "settings://recommended-progress",
+            RecommendedProgressEvent { id: id.to_string(), phase, received, total, error },
+        );
+    };
+    for source in &missing {
+        emit(source.id, "waiting", 0, None, None);
+    }
+    let agent = recommended::agent();
+    let dir = recommended_dir();
+    let mut result = RecommendedResultDto { paths: Vec::new(), failed: Vec::new() };
+    for source in missing {
+        emit(source.id, "downloading", 0, None, None);
+        let downloaded = recommended::download(&agent, source, &dir, |received, total| {
+            emit(source.id, "downloading", received, total, None);
+        });
+        match downloaded {
+            Ok(path) => {
+                emit(source.id, "downloaded", 0, None, None);
+                result.paths.push(path.to_string_lossy().into_owned());
+            }
+            Err(e) => {
+                emit(source.id, "failed", 0, None, Some(format!("{e:#}")));
+                result.failed.push(source.name.to_string());
+            }
+        }
+    }
+    Ok(result)
+}
+
+/// Returns the folder that holds downloads until Apply copies them.
+fn recommended_dir() -> PathBuf {
+    std::env::temp_dir().join("chibipop-recommended")
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
