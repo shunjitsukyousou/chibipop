@@ -1,5 +1,7 @@
 <script lang="ts">
+  import AppFilterCard from '../components/AppFilterCard.svelte';
   import AnkiChoice from '../components/AnkiChoice.svelte';
+  import RecommendedDictionaries from '../components/RecommendedDictionaries.svelte';
   import {
     BIND_ACTIONS,
     DEFAULT_FIELD_SOURCES,
@@ -13,6 +15,8 @@
     MeikiocrProgressEvent,
     OcrLanguageDto,
     PluginItemDto,
+    RecommendedDto,
+    RecommendedProgressEvent,
     ResolvedConfig,
     StagedAddDto,
     TriggerMode,
@@ -43,6 +47,11 @@
     onTermsChange: (next: DictionaryItemDto[]) => void;
     onFrequencyChange: (next: DictionaryItemDto[]) => void;
     onPitchChange: (next: DictionaryItemDto[]) => void;
+    recommended: RecommendedDto[];
+    recommendedProgress: Record<string, RecommendedProgressEvent>;
+    downloadingRecommended: boolean;
+    busy: boolean;
+    onDownloadRecommended: () => void;
     onAddDictionaries: () => void;
     onRemoveDictionary: (name: string) => void;
     onOpenCssEditor: () => void;
@@ -77,6 +86,11 @@
     onTermsChange,
     onFrequencyChange,
     onPitchChange,
+    recommended,
+    recommendedProgress,
+    downloadingRecommended,
+    busy,
+    onDownloadRecommended,
     onAddDictionaries,
     onRemoveDictionary,
     onOpenCssEditor,
@@ -198,6 +212,14 @@
     </div>
   </div>
 
+  <RecommendedDictionaries
+    {recommended}
+    progress={recommendedProgress}
+    downloading={downloadingRecommended}
+    {busy}
+    onDownload={onDownloadRecommended}
+  />
+
   {#if stagedAdds.length > 0 || stagedRemoves.length > 0}
     <div class="banner info" style="margin-bottom:10px;">
       <span>
@@ -223,7 +245,7 @@
         <tr>
           <td colspan="4" class="empty-cell">
             {#if libraryEmpty}
-              No dictionaries installed yet. Click "+ Add .zip dictionary..." to get started.
+              No dictionaries installed yet. Click "Download all" or "+ Add .zip dictionary..." to get started.
             {:else}
               No dictionaries enabled.
             {/if}
@@ -514,6 +536,8 @@
   </div>
 </section>
 
+<AppFilterCard {cfg} {onDirty} />
+
 <!-- 4. Text Recognition (OCR) -->
 <section class="section-card">
   <div class="section-header">
@@ -530,14 +554,21 @@
       <div class="field-control">
         <select bind:value={cfg.ocr.engine} onchange={onDirty}>
           <option value="builtin">Built-in (Windows OCR)</option>
+          <option value="google-lens">Google Lens (online, most accurate)</option>
           {#each enabledTextProviders as provider}
             <option value={provider.name}>{provider.name}</option>
           {/each}
-          {#if cfg.ocr.engine !== 'builtin' && !enabledTextProviders.some((p) => p.name === cfg.ocr.engine)}
+          {#if cfg.ocr.engine !== 'builtin' && cfg.ocr.engine !== 'google-lens' && !enabledTextProviders.some((p) => p.name === cfg.ocr.engine)}
             <option value={cfg.ocr.engine}>{cfg.ocr.engine} (unavailable)</option>
           {/if}
         </select>
       </div>
+      {#if cfg.ocr.engine === 'google-lens'}
+        <div class="inline-note">
+          Google Lens sends a picture of the whole display under the pointer to Google. Close private
+          windows, or limit lookup to your games under "Where to look up".
+        </div>
+      {/if}
     </div>
 
     <div class="stacked-field">

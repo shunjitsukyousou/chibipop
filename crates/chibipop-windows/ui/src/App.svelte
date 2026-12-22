@@ -7,6 +7,7 @@
     clearLookupCache,
     dictionaryStageAdd,
     dictionaryStageRemove,
+    downloadRecommendedDictionaries,
     getInitialState,
     hardResetDictionaries,
     installMeikiocr,
@@ -18,6 +19,7 @@
     onOpenSentenceSearch,
     onPopupAssetsUpdated,
     onProgress,
+    onRecommendedProgress,
     onRuntimeStatus,
     onSelectTab,
     pickDictionaryArchives,
@@ -38,6 +40,7 @@
     MeikiocrProgressEvent,
     ProfileActionDto,
     RankingStrategy,
+    RecommendedProgressEvent,
     SettingsStateDto,
   } from './lib/types';
 
@@ -50,6 +53,7 @@
   import DebugTab from './lib/tabs/DebugTab.svelte';
   import DictionariesTab from './lib/tabs/DictionariesTab.svelte';
   import ExtensionsTab from './lib/tabs/ExtensionsTab.svelte';
+  import GameTextTab from './lib/tabs/GameTextTab.svelte';
   import GeneralTab from './lib/tabs/GeneralTab.svelte';
   import LogsTab from './lib/tabs/LogsTab.svelte';
   import OcrTab from './lib/tabs/OcrTab.svelte';
@@ -75,6 +79,8 @@
   let busy = $state(false);
   let repairingDicts = $state(false);
   let hardResetting = $state(false);
+  let downloadingRecommended = $state(false);
+  let recommendedProgress = $state<Record<string, RecommendedProgressEvent>>({});
   let progressStatus = $state('');
   let statusText = $state('');
   let statusIsError = $state(false);
@@ -236,6 +242,9 @@
         busy = ev.busy;
         progressStatus = ev.status;
         if (ev.status) setStatus(ev.status, false);
+      }),
+      onRecommendedProgress((ev) => {
+        recommendedProgress[ev.id] = ev;
       }),
       onMeikiocrProgress((ev) => {
         meikiocrProgress = ev;
@@ -489,6 +498,41 @@
       setStatus(String(err), true);
     } finally {
       busy = false;
+    }
+  }
+
+  async function handleDownloadRecommended() {
+    if (!state || busy) return;
+    downloadingRecommended = true;
+    busy = true;
+    recommendedProgress = {};
+    setStatus('Downloading recommended dictionaries...', false);
+    let failure = '';
+    let staged = 0;
+    try {
+      const result = await downloadRecommendedDictionaries();
+      staged = result.paths.length;
+      if (result.failed.length > 0) {
+        failure = `Could not download: ${result.failed.join(', ')}.`;
+      }
+      if (staged > 0) {
+        applyState(await dictionaryStageAdd(buildDraft(), result.paths), true);
+      }
+    } catch (err) {
+      failure = String(err);
+      staged = 0;
+    } finally {
+      downloadingRecommended = false;
+      busy = false;
+    }
+    if (staged > 0 && !dirty) {
+      dirty = true;
+      await handleApply();
+    } else if (staged > 0) {
+      setStatus(`Staged ${staged} dictionary archive(s). Click Apply/Save to build.`, false);
+    }
+    if (failure && !statusIsError) {
+      setStatus(`${failure} ${staged > 0 ? statusText : ''}`.trim(), true);
     }
   }
 
@@ -840,6 +884,11 @@
                     dirty = true;
                   }
                 }}
+                recommended={state.recommended}
+                {recommendedProgress}
+                {downloadingRecommended}
+                {busy}
+                onDownloadRecommended={handleDownloadRecommended}
                 onAddDictionaries={handleAddDictionaries}
                 onRemoveDictionary={handleRemoveDictionary}
                 onOpenCssEditor={() => (cssModalOpen = true)}
@@ -946,11 +995,17 @@
                     dirty = true;
                   }
                 }}
+                recommended={state.recommended}
+                {recommendedProgress}
+                {downloadingRecommended}
+                onDownloadRecommended={handleDownloadRecommended}
                 onAddDictionaries={handleAddDictionaries}
                 onRemoveDictionary={handleRemoveDictionary}
                 onRepairDictionaries={handleRepairDictionaries}
                 onHardResetDictionaries={handleHardResetDictionaries}
               />
+            {:else if activeTab === 'game-text'}
+              <GameTextTab />
             {:else if activeTab === 'text-recognition'}
               <OcrTab
                 cfg={state.cfg}

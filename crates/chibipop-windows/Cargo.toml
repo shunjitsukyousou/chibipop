@@ -63,6 +63,9 @@ windows = { workspace = true, features = [
   # CreateMutexW takes SECURITY_ATTRIBUTES.
   "Win32_Security",
   "Win32_System_Threading",
+  # The text hook loads its library into a chosen game.
+  "Win32_System_Diagnostics_Debug",
+  "Win32_System_ProcessStatus",
   "Win32_System_Console",
   "Win32_System_IO",
   "Win32_System_Pipes",

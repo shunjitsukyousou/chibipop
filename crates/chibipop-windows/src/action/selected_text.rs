@@ -219,7 +219,7 @@ unsafe fn validate_descendant_selection(
 }
 
 /// UIA allocates the SAFEARRAY. Always release it, including malformed results.
-unsafe fn rectangle_array(array: *mut SAFEARRAY) -> Option<PhysRect> {
+pub(crate) unsafe fn rectangle_array(array: *mut SAFEARRAY) -> Option<PhysRect> {
     if array.is_null() { return None; }
     // SAFETY: The caller transfers the array returned by GetBoundingRectangles.
     // Element copies are bounds-checked by Ole; the owned array is destroyed once.

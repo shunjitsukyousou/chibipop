@@ -170,7 +170,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
    `crates/chibipop-linux/src/ocr/`. The setting `test = false` hides this test
    from `--all-targets`. Therefore, the gate passes on a broken target.
    (`#ocr-engine`)
-6. Never add a code path that downloads a model on the first run. Models are
+6. Never send screen pixels to a network engine that the user did not select.
+   Never add a code path that downloads a model on the first run. Models are
    committed, pinned by hash, and verified two times. (`#ocr-engine`)
 7. Never change the format of release asset names. The update checker in every
    shipped binary parses these names. Therefore, this format is a permanent
@@ -195,6 +196,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
     `COPYING` and `NOTICE`. (`#japanese-analysis`)
 15. Never build `Check` elements or highlights when `SceneRequest::selection` is `None`.
     (`#selection`)
+16. Never download a recommended Dictionary without a user click. Never import one that
+    fails a check in `src/recommended.rs`. (`#dictionary-and-lookup`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.

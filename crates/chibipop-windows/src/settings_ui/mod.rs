@@ -4,6 +4,7 @@ mod ipc;
 mod meikiocr;
 mod popup;
 mod search;
+mod text_window;
 
 use std::path::PathBuf;
 
@@ -119,6 +120,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             pending_sentence: args.sentence,
             popup_shows: HashMap::new(),
             popup_visible: HashSet::new(),
+            hook_status: None,
         }),
     };
 
@@ -211,6 +213,29 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                             "settings://log-update",
                             LogUpdateEvent { revision, text, snapshot: false },
                         );
+                    }
+                    DaemonToClient::HookStatus { status } => {
+                        let st = handle.state::<AppState>();
+                        if let Ok(mut inner) = st.inner.lock() {
+                            inner.hook_status = Some(status.clone());
+                        }
+                        let _ = handle.emit("settings://hook-status", status);
+                    }
+                    DaemonToClient::TextLines { all, lines } => {
+                        let _ = handle.emit_to(text_window::LABEL, "text://lines", (all, lines));
+                    }
+                    DaemonToClient::TextStats { stats } => {
+                        let _ = handle.emit_to(text_window::LABEL, "text://stats", stats);
+                    }
+                    DaemonToClient::ShowTextWindow { focus } => {
+                        let app = handle.clone();
+                        if let Err(e) = handle.run_on_main_thread(move || {
+                            if let Err(e) = text_window::show(&app, focus) {
+                                eprintln!("chibipop: opening the text window failed: {e}");
+                            }
+                        }) {
+                            eprintln!("chibipop: scheduling the text window: {e}");
+                        }
                     }
                     DaemonToClient::ConfigUpdated => {
                         let _ = handle.emit("settings://external-config-updated", ());
@@ -389,6 +414,11 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                     }
                     return;
                 }
+                if label == text_window::LABEL {
+                    api.prevent_close();
+                    text_window::close(window);
+                    return;
+                }
                 let mut prefs = WindowPrefs::load(&st.window_prefs_path);
                 if let Ok(pos) = window.outer_position() {
                     prefs.x = Some(pos.x);
@@ -408,6 +438,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::apply_settings,
             commands::profile_action,
             commands::pick_dictionary_archives,
+            commands::download_recommended_dictionaries,
             commands::dictionary_stage_add,
             commands::dictionary_stage_remove,
             commands::repair_dictionary_db,
@@ -440,6 +471,15 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::write_edited_anki_card,
             commands::quit_app,
             commands::get_system_diagnostics,
+            commands::list_open_apps,
+            commands::hook_status,
+            commands::hook_action,
+            commands::open_hook_download,
+            commands::pick_hook_folder,
+            text_window::text_page,
+            text_window::text_action,
+            text_window::text_on_top,
+            text_window::copy_text,
         ])
         .run(tauri::generate_context!())
         .map_err(|e| anyhow::anyhow!("running settings window: {e}"))?;

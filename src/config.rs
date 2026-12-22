@@ -39,6 +39,24 @@ pub const CAPTURE_H_RANGE: (i32, i32) = (80, 600);
 pub struct ApplicationConfig {
     /// Keeps the daemon reachable after live Settings closes.
     pub background_on_close: bool,
+    /// Limits screen lookup to the programs in `apps`.
+    pub only_in_apps: bool,
+    /// Executable names, such as `game.exe`.
+    pub apps: Vec<String>,
+    /// Uses OCR in browsers instead of the text of the page.
+    pub browser_ocr: bool,
+}
+
+impl ApplicationConfig {
+    /// Returns whether screen lookup can run over this program.
+    /// An empty list allows every program.
+    pub fn allows_app(&self, executable: Option<&str>) -> bool {
+        let mut names = self.apps.iter().map(|name| name.trim()).filter(|name| !name.is_empty()).peekable();
+        if !self.only_in_apps || names.peek().is_none() {
+            return true;
+        }
+        executable.is_some_and(|exe| names.any(|name| name.to_lowercase() == exe.to_lowercase()))
+    }
 }
 
 /// One effective profile view after resolution.
@@ -84,6 +102,14 @@ impl Default for TriggerConfig {
 /// The default OCR language.
 pub fn default_ocr_language() -> String {
     "ja".to_string()
+}
+
+/// The tag that the language switch uses for Chinese.
+pub const CHINESE_LANGUAGE: &str = "zh-Hans-CN";
+
+/// Returns whether a language tag names Chinese.
+pub fn is_chinese(tag: &str) -> bool {
+    tag.split('-').next().is_some_and(|primary| primary.eq_ignore_ascii_case("zh"))
 }
 
 /// The TOML file uses `kebab-case` names.
@@ -602,7 +628,8 @@ pub struct OcrConfig {
     pub discard_furigana: bool,
     /// The language tag for the OCR recognizer.
     pub language: String,
-    /// The OCR engine name. Use `"builtin"` or a plugin name.
+    /// The OCR engine name.
+    /// Use `"builtin"`, `"google-lens"`, or a plugin name.
     pub engine: String,
 }
 
@@ -626,6 +653,8 @@ impl Default for OcrConfig {
 pub enum EngineChoice {
     /// The Windows built-in engine.
     Builtin,
+    /// Google Lens over the network.
+    Lens,
     /// Names an enabled plugin.
     Plugin(String),
     /// The config named a plugin that is neither enabled nor found.
@@ -637,6 +666,9 @@ pub enum EngineChoice {
 pub fn resolve_engine(engine: &str, enabled: &[String]) -> EngineChoice {
     if engine == "builtin" {
         return EngineChoice::Builtin;
+    }
+    if engine == crate::text::lens::ENGINE {
+        return EngineChoice::Lens;
     }
     if enabled.iter().any(|e| e == engine) {
         EngineChoice::Plugin(engine.to_string())

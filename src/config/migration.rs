@@ -56,6 +56,8 @@ struct SavedConfig {
     plugins: PluginsConfig,
     #[serde(default)]
     debug: DebugConfig,
+    #[serde(default)]
+    hook: crate::hook::HookConfig,
 }
 
 impl<'de> Deserialize<'de> for Config {
@@ -67,7 +69,8 @@ impl<'de> Deserialize<'de> for Config {
                 version: saved.version, next_id: saved.next_id, default_profile: saved.default_profile,
                 live_lookup: saved.live_lookup, profiles: saved.profiles, binds: saved.binds,
                 dictionaries: saved.dictionaries, application: saved.application,
-                plugins: saved.plugins, debug: saved.debug, legacy_dictionaries: None,
+                plugins: saved.plugins, debug: saved.debug, hook: saved.hook,
+                legacy_dictionaries: None,
             }
         } else {
             migrate(value).map_err(serde::de::Error::custom)?
@@ -97,7 +100,7 @@ impl Default for Config {
                 data: ProfileData::Full { settings: Box::new(settings) } }],
             binds: vec![lookup, add], dictionaries: FrequencyConfig::default(),
             application: ApplicationConfig::default(), plugins: PluginsConfig::default(),
-            debug: DebugConfig::default(), legacy_dictionaries: None,
+            debug: DebugConfig::default(), hook: Default::default(), legacy_dictionaries: None,
         }
     }
 }
@@ -159,6 +162,7 @@ fn migrate(mut value: toml::Value) -> Result<Config> {
             frequency: old.dictionaries.frequency.clone(), frequency_disabled: old.dictionaries.frequency_disabled.clone(),
             ranking_strategy: old.dictionaries.ranking_strategy,
         }, application: old.application, plugins: old.plugins, debug: old.debug,
+        hook: Default::default(),
         legacy_dictionaries: Some(LegacyDictionaries { settings: old.dictionaries, display_order }),
     })
 }

@@ -42,7 +42,7 @@ On Windows, `chibipop.exe` is a single binary with an embedded Tauri v2 and Svel
 - Windows 10 or 11, or Linux with a Wayland desktop (Hyprland, Sway, or KDE Plasma).
 - Windows: Japanese optical character recognition (OCR) in Windows Settings under Time & language, or MeikiOCR (1-click install inside chibipop).
 - Linux: a Japanese font such as Noto Sans CJK, GNU C Library (glibc) 2.39 or newer, and `libstdc++` with `GLIBCXX_3.4.31`.
-- A dictionary archive. chibipop includes no dictionary. Download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
+- A dictionary. chibipop includes no dictionary. On Windows, **Quick Setup** can download the recommended dictionaries. To add one yourself, download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
 - Optional: Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on to create flashcards.
 
 ## Install ~
@@ -66,7 +66,7 @@ The extracted folder holds `chibipop` (`chibipop.exe` on Windows). On Nix, `nix 
 
 ### 2. Add a dictionary
 
-On Windows, double-click `chibipop.exe`. The **Quick Setup** dashboard opens in Simple Mode. Add your dictionary `.zip` file and wait for the build to finish.
+On Windows, double-click `chibipop.exe`. The **Quick Setup** dashboard opens in Simple Mode. Click **Download all** under **Recommended dictionaries**, or add your own dictionary `.zip` file. Wait for the build to finish.
 
 On Linux, run:
 
@@ -114,6 +114,11 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Popup & Popup Studio** | WebView2 popup with real CSS3 and a contextual Action Bar (`+ Add`, `Edit & Add`, `Copy`, `Sentence`, `Snip`, `Snip & Lookup`, `Back`, `×`). While checking Anki duplicates, one disabled `Checking...` button replaces `+ Add` and `Edit & Add`. `Snip & Lookup` snips a region, runs OCR, copies text to the clipboard, and opens Sentence Search. Customize with the 3-tab (`CSS \| HTML \| JS`) **Popup Studio** (live preview, `? Hints` overlay, default HTML reference, custom HTML templates, and Available Tags + Custom Tags & Preview modal). Four themes live in [`themes/`](themes/). |
 | **Anki & Mining** | Checks duplicates with `canAddNotesWithErrorDetail`. Supports `<br>` glossary newlines, kana-only pitch fallback (`pitch_positions` and `pitch_categories`), `main_definition` / `main_definition_html`, dynamic `{expression}[{reading}]` templates with live preview, `anki.edit_before_add` with the Anki Card Editor modal, and Auto-window mining screenshots (captures the window under the lookup anchor by default, with sticky window or crop override). |
 | **Search** | **Dictionary Search** looks up typed words. **Sentence Search** displays a plain clickable sentence with no automatic tokenization or furigana. |
+| **Game text** | Windows only. Reads text straight from a game with the LunaHook files of LunaTranslator. OCR stays the fallback. |
+| **Text window** | Windows only. Shows the lines of the game with your character count, time, and speed. Lookups there and on web pages use the real text without OCR. |
+| **Google Lens** | Windows only. An online text reader for Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
+| **Chosen programs** | Windows only. Limits screen lookup to the programs that you pick. |
+| **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |
 | **1-Click MeikiOCR** | Windows only. Opt-in `Install meikiocr` button in its Extensions row. Uses 64-bit Python 3.10–3.13 or `uv`, creates a local `.venv`, pre-warms the Hugging Face cache, and syncs `ocr.engine`. |
 | **Updater & Diagnostics** | Full multi-file Windows self-updater that preserves user files and provides **Restart now**. Includes Live Logs and System Diagnostics (CPU, RAM, GPU, and Processes). |
 | **Extras** | Selected-text lookup, screen-area text copy, and per-use Profiles. |
@@ -126,9 +131,11 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 
 - **Treat saved screenshots as private.** Anki cards can include a screenshot. chibipop saves a copy in `screenshots`, and Anki stores another copy.
 - Add only plugins that you trust.
-- chibipop uses the internet only when you click **Check for updates** or opt into 1-click **Install meikiocr**.
+- chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or choose **Google Lens** as the text reader.
+- **Google Lens sends a picture of the display under the pointer to Google.** Close private windows first, or limit lookup to your games with **Only in chosen programs**.
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
+- On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.
 
 > GNOME cannot show the popup yet. chibipop does not support X11.
 
@@ -172,3 +179,5 @@ cargo test --workspace --exclude chibipop-windows
 GPL-3.0-or-later © stellarie. Made with ♡ (≧∀≦)
 
 The Linux build includes the [meikiocr](https://github.com/rtr46/meikiocr) models under LGPL-3.0. See [`LICENSE.md`](crates/chibipop-linux/models/meiki/LICENSE.md). Both builds include the IPADIC model for Japanese analysis. See [`COPYING`](data/ipadic/COPYING) and [`NOTICE`](data/ipadic/NOTICE). chibipop includes no dictionaries. Each dictionary has its own license.
+
+The recommended dictionary list and its download checks are adapted from [Hachidori](https://github.com/bee-san/hachidori) (GPL-3.0-or-later).

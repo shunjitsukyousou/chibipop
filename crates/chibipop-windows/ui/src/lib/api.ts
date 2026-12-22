@@ -5,12 +5,17 @@ import type {
   ApplyResultDto,
   CssDocumentDto,
   DraftUpdateDto,
+  HookAction,
+  HookStatus,
   LogUpdateEvent,
   MeikiocrProgressEvent,
   MeikiocrResultDto,
   OpenAnkiEditorEvent,
+  OpenAppDto,
   ProfileActionDto,
   ProgressEvent,
+  RecommendedProgressEvent,
+  RecommendedResultDto,
   RuntimeStatusDto,
   SearchResultDto,
   SentenceSearchDto,
@@ -34,6 +39,30 @@ export function getInitialState(): Promise<SettingsStateDto> {
   return invoke<SettingsStateDto>('get_initial_state');
 }
 
+export function listOpenApps(): Promise<OpenAppDto[]> {
+  return invoke<OpenAppDto[]>('list_open_apps');
+}
+
+export function hookStatus(): Promise<HookStatus | null> {
+  return invoke<HookStatus | null>('hook_status');
+}
+
+export function hookAction(action: HookAction): Promise<void> {
+  return invoke('hook_action', { action });
+}
+
+export function pickHookFolder(): Promise<boolean> {
+  return invoke<boolean>('pick_hook_folder');
+}
+
+export function openHookDownload(): Promise<void> {
+  return invoke('open_hook_download');
+}
+
+export function onHookStatus(cb: (status: HookStatus) => void): Promise<UnlistenFn> {
+  return listen<HookStatus>('settings://hook-status', (e) => cb(e.payload));
+}
+
 export function reloadFromDisk(): Promise<SettingsStateDto> {
   return invoke<SettingsStateDto>('reload_from_disk');
 }
@@ -51,6 +80,10 @@ export function profileAction(
 
 export function pickDictionaryArchives(): Promise<string[]> {
   return invoke<string[]>('pick_dictionary_archives');
+}
+
+export function downloadRecommendedDictionaries(): Promise<RecommendedResultDto> {
+  return invoke<RecommendedResultDto>('download_recommended_dictionaries');
 }
 
 export function dictionaryStageAdd(
@@ -181,6 +214,12 @@ export function onLogUpdate(cb: (payload: LogUpdateEvent) => void): Promise<Unli
 
 export function onProgress(cb: (payload: ProgressEvent) => void): Promise<UnlistenFn> {
   return listen<ProgressEvent>('settings://progress', (e) => cb(e.payload));
+}
+
+export function onRecommendedProgress(
+  cb: (payload: RecommendedProgressEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<RecommendedProgressEvent>('settings://recommended-progress', (e) => cb(e.payload));
 }
 
 export function onMeikiocrProgress(

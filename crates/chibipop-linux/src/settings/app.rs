@@ -1533,7 +1533,11 @@ fn shortcuts_page(app: &App) -> Element<'_, Message> {
 fn bind_card<'a>(app: &'a App, bind: &'a Bind) -> Element<'a, Message> {
     let id = bind.id.clone();
     let action_id = id.clone();
-    let action = pick_list(BindAction::ALL, Some(bind.action), move |action| {
+    let action = pick_list(
+        BindAction::ALL.into_iter()
+            .filter(|action| !matches!(action, BindAction::SwitchLanguage | BindAction::HookGame))
+            .collect::<Vec<_>>(),
+        Some(bind.action), move |action| {
         Message::BindActionPicked(action_id.clone(), action)
     });
     let enabled_id = id.clone();

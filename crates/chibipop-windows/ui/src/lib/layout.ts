@@ -46,6 +46,12 @@ export const TABS: TabMeta[] = [
     description: '',
   },
   {
+    id: 'game-text',
+    label: 'Game Text',
+    group: 'Reading',
+    description: '',
+  },
+  {
     id: 'text-recognition',
     label: 'Text Recognition',
     group: 'Reading',
@@ -121,6 +127,8 @@ export const BIND_ACTIONS: { value: BindAction; label: string; allowsProfile: bo
   { value: 'ocr-clipboard', label: 'OCR to clipboard', allowsProfile: true },
   { value: 'anki-add', label: 'Anki add', allowsProfile: false },
   { value: 'static-region', label: 'Set sentence area', allowsProfile: false },
+  { value: 'switch-language', label: 'Switch language (Japanese / Chinese)', allowsProfile: false },
+  { value: 'hook-game', label: 'Hook this game', allowsProfile: false },
 ];
 
 export const DEFAULT_FIELD_SOURCES: string[] = [

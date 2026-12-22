@@ -11,13 +11,14 @@ use crate::lookup::enabled::EnabledDictionary;
 use crate::lookup::engine::LookupEngine;
 use crate::lookup::model::Dictionary;
 use crate::present::{self, DictInfo, OcrSurface, PresentConfig};
+use crate::text::exact::PointedText;
 use crate::text::layout::{CaptureSize, OcrLine, Orientation, Resolved};
 use crate::text::mask::CaptureMask;
 use crate::text::sentence;
 use crate::text::{OcrEngine, RegionCapture, SettingsSnapshot, TextSource};
 use anyhow::{Context, Result};
 use std::collections::VecDeque;
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc};
 use std::thread;
 use std::time::Instant;
 
@@ -31,6 +32,10 @@ pub struct Hover {
     /// when the platform excludes the surface.
     pub mask: CaptureMask,
     pub session: ProfileSession,
+    /// The line that a game hook sent last.
+    pub hooked: Option<Arc<str>>,
+    /// The text that a program supplies for this point. `None` uses OCR.
+    pub exact: Option<PointedText>,
 }
 
 /// One sentence probe for an Anki add.
@@ -43,6 +48,10 @@ pub struct SentenceProbe {
     pub orientation: Orientation,
     pub mask: CaptureMask,
     pub session: ProfileSession,
+    /// The line that a game hook sent last.
+    pub hooked: Option<Arc<str>>,
+    /// The sentence when a program supplied the hovered text.
+    pub exact: Option<String>,
 }
 
 /// The Worker accepts lookups, state changes, and cache maintenance requests.
@@ -252,7 +261,7 @@ enum Pre {
     Reload(RequestId, WorkerSettings),
     Freeze(RequestId, PhysPoint),
     Thaw(RequestId),
-    Sentence(RequestId, SentenceProbe),
+    Sentence(RequestId, Box<SentenceProbe>),
     CacheBust(RequestId, mpsc::Sender<std::result::Result<Vec<DictInfo>, String>>),
     ReleaseDict(RequestId, mpsc::Sender<()>),
 }
@@ -337,7 +346,7 @@ fn drain(
         TriggerKind::Reload(s) => pre.push(Pre::Reload(t.id, *s)),
         TriggerKind::Freeze(at) => pre.push(Pre::Freeze(t.id, at)),
         TriggerKind::Thaw => pre.push(Pre::Thaw(t.id)),
-        TriggerKind::Sentence(probe) => pre.push(Pre::Sentence(t.id, probe)),
+        TriggerKind::Sentence(probe) => pre.push(Pre::Sentence(t.id, Box::new(probe))),
         TriggerKind::CacheBust(reply) => pre.push(Pre::CacheBust(t.id, reply)),
         TriggerKind::ReleaseDict(reply) => pre.push(Pre::ReleaseDict(t.id, reply)),
         TriggerKind::Hover(h) => lookup = Some((t.id, Lookup::Hover(Box::new(h)))),
@@ -604,7 +613,7 @@ fn worker_main(
                     if let Some(hook) = &mut serve {
                         hook(&source, Some(&probe.session));
                     }
-                    let outcome = resolve_sentence_safe(&mut source, probe);
+                    let outcome = resolve_sentence_safe(&mut source, *probe);
                     let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
                     eprintln!(
                         "chibipop: worker stage=sentence id={} outcome={} elapsed_ms={elapsed_ms:.3}",
@@ -653,8 +662,7 @@ fn worker_main(
                         id,
                         dict,
                         &engine,
-                        &profile.dicts,
-                        profile.session.present_config(),
+                        profile,
                         &text,
                     )
                 }
@@ -670,6 +678,20 @@ fn worker_main(
     }
 }
 
+/// Put the hooked line in place of the characters that OCR read.
+///
+/// The word boxes stay, because only OCR knows them. Returns the sentence of the
+/// hooked line. Returns `None` when the line is not the text under the pointer.
+fn use_hooked_line(resolved: &mut Resolved, hooked: Option<&str>) -> Option<String> {
+    let line = hooked?;
+    let span = &mut resolved.span;
+    let (before, _) = span.text.split_at_checked(span.cursor_byte_offset)?;
+    let place = crate::hook::place_in_line(&span.text, before.chars().count(), line)?;
+    let at = line.char_indices().nth(place)?.0;
+    span.text = format!("{before}{}", &line[at..]);
+    Some(sentence::cut_sentence(line, at).to_string())
+}
+
 /// Resolve one hover from OCR to the presentation.
 fn resolve_trigger(
     id: RequestId,
@@ -679,6 +701,16 @@ fn resolve_trigger(
     state: &ProfileRequestSettings,
     hover: Hover,
 ) -> LookupOutcome {
+    match &hover.exact {
+        Some(PointedText::Blank) => return LookupOutcome::Hide,
+        Some(PointedText::Text(exact)) => {
+            let Some(resolved) = exact.resolve() else { return LookupOutcome::Hide };
+            let sentence = || exact.sentence().to_string();
+            let log = PresentLog { request_id: Some(id), outline_match: false };
+            return present_lookup(dict, engine, state, &resolved, sentence, Vec::new(), log);
+        }
+        None => {}
+    }
     if state.sentence_mode == SentenceMode::Static {
         if let Some(region) = state.static_region {
             return resolve_static(id, source, dict, engine, state, hover, region);
@@ -718,7 +750,12 @@ fn resolve_trigger(
             return LookupOutcome::Failed(format!("{e:#}"));
         }
     };
+    let mut resolved = resolved;
+    let hooked = use_hooked_line(&mut resolved, hover.hooked.as_deref());
     let sentence = || match state.sentence_mode {
+        SentenceMode::Line | SentenceMode::Sentence if hooked.is_some() => {
+            hooked.clone().unwrap_or_default()
+        }
         SentenceMode::All => join_all_lines(&ocr_lines),
         // `Static` reaches this point only when no region exists.
         // The `Sentence` mode reads the full sentence on add. This line is its fallback.
@@ -764,7 +801,7 @@ fn resolve_static(
         }
     };
     let lines = read.lines;
-    let Some(resolved) = read.resolved else {
+    let Some(mut resolved) = read.resolved else {
         let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
         eprintln!(
             "chibipop: worker stage=ocr id={} mode=static outcome=empty lines={} elapsed_ms={elapsed_ms:.3}",
@@ -779,6 +816,7 @@ fn resolve_static(
         id.0,
         lines.len(),
     );
+    use_hooked_line(&mut resolved, hover.hooked.as_deref());
     // This path draws no capture boxes. It also draws no match outline.
     present_lookup(
         dict,
@@ -795,8 +833,19 @@ fn resolve_static(
 ///
 /// The Controller keeps the hover-time sentence when this read fails or finds no anchor word.
 fn resolve_sentence(source: &mut TextSource, probe: SentenceProbe) -> LookupOutcome {
+    if probe.exact.is_some() {
+        return LookupOutcome::Sentence(probe.exact);
+    }
     match source.read_sentence(probe.anchor, probe.orientation, probe.mask) {
-        Ok(text) => LookupOutcome::Sentence(text),
+        Ok(text) => {
+            // The probe can misread the same characters as the hover.
+            let exact = text.as_deref().zip(probe.hooked.as_deref()).and_then(|(text, line)| {
+                let place = crate::hook::place_in_line(text, text.chars().count() / 2, line)?;
+                let at = line.char_indices().nth(place)?.0;
+                Some(sentence::cut_sentence(line, at).to_string())
+            });
+            LookupOutcome::Sentence(exact.or(text))
+        }
         Err(e) => {
             eprintln!("chibipop: sentence probe failed, using the hovered line: {e:#}");
             LookupOutcome::Sentence(None)
@@ -839,7 +888,8 @@ fn present_lookup(
     let text = &resolved.span.text[resolved.span.cursor_byte_offset..];
     let lookup_started = Instant::now();
     let enabled = EnabledDictionary::new(dict, &state.dicts, state.session.present_config());
-    let hits = match engine.run(&enabled, text) {
+    let chinese = crate::config::is_chinese(&state.language);
+    let hits = match engine.run_for(&enabled, text, chinese) {
         Ok(hits) => {
             if let Some(id) = log.request_id {
                 let elapsed_ms = lookup_started.elapsed().as_secs_f64() * 1000.0;
@@ -932,13 +982,15 @@ fn resolve_drilldown(
     id: RequestId,
     dict: &dyn Dictionary,
     engine: &LookupEngine,
-    dicts: &[DictInfo],
-    present_cfg: &PresentConfig,
+    profile: &ProfileRequestSettings,
     text: &str,
 ) -> LookupOutcome {
     let lookup_started = Instant::now();
+    let dicts = profile.dicts.as_slice();
+    let present_cfg = profile.session.present_config();
     let enabled = EnabledDictionary::new(dict, dicts, present_cfg);
-    let hits = match engine.run(&enabled, text) {
+    let chinese = crate::config::is_chinese(&profile.language);
+    let hits = match engine.run_for(&enabled, text, chinese) {
         Ok(hits) => {
             let elapsed_ms = lookup_started.elapsed().as_secs_f64() * 1000.0;
             let outcome = if hits.is_empty() { "empty" } else { "complete" };
@@ -983,8 +1035,7 @@ mod tests {
             RequestId(1),
             &eating_dict(),
             &engine(),
-            &state.dicts,
-            state.session.present_config(),
+            &state,
             "食べる",
         );
         let LookupOutcome::DrillDown(presentation) = outcome else { panic!("dictionary prefix must resolve") };
@@ -1127,6 +1178,8 @@ mod tests {
                     orientation: Orientation::Horizontal,
                     mask: CaptureMask::NONE,
                     session: test_session(),
+                    hooked: None,
+                    exact: None,
                 }),
                 id: RequestId(1),
             })
@@ -1146,6 +1199,8 @@ mod tests {
                     at: PhysPoint { x: 480, y: 480 },
                     mask: CaptureMask::NONE,
                     session: test_session(),
+                    hooked: None,
+                    exact: None,
                 }),
                 id: RequestId(2),
             })
@@ -1215,6 +1270,8 @@ mod tests {
                     at: PhysPoint { x: 400, y: 400 },
                     mask: CaptureMask::NONE,
                     session: cache_test_session(),
+                    hooked: None,
+                    exact: None,
                 }),
             })
             .unwrap();
@@ -1392,8 +1449,7 @@ mod tests {
             RequestId(1),
             &dict,
             &engine(),
-            &state.dicts,
-            state.session.present_config(),
+            &state,
             "食",
         );
         let LookupOutcome::DrillDown(presentation) = outcome else {

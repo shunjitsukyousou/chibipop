@@ -7,6 +7,7 @@ export type TabId =
   | 'profiles'
   | 'dictionaries'
   | 'text-recognition'
+  | 'game-text'
   | 'anki'
   | 'extensions'
   | 'debug'
@@ -31,11 +32,60 @@ export type BindAction =
   | 'sentence-search'
   | 'ocr-clipboard'
   | 'anki-add'
-  | 'static-region';
+  | 'static-region'
+  | 'switch-language'
+  | 'hook-game';
 
 export interface ApplicationConfig {
   'background-on-close': boolean;
+  'only-in-apps': boolean;
+  'browser-ocr': boolean;
+  apps: string[];
 }
+
+export interface OpenAppDto {
+  name: string;
+  path: string;
+  title: string;
+}
+
+export type HookPhase = 'off' | 'starting' | 'choosing' | 'reading' | 'not-found' | 'failed';
+
+export interface HookCandidate {
+  id: number;
+  name: string;
+  sample: string;
+  chosen: boolean;
+}
+
+export interface HookGame {
+  path: string;
+  boxed: boolean;
+  ocr_only: boolean;
+}
+
+export interface HookStatus {
+  phase: HookPhase;
+  game: string | null;
+  message: string;
+  line: string | null;
+  candidates: HookCandidate[];
+  games: HookGame[];
+  counted: string | null;
+  characters: number;
+  tracker: 'off' | 'waiting' | 'sent' | 'unlinked' | 'offline';
+  opens_window: boolean;
+  folder: string;
+  files_ready: boolean;
+}
+
+export type HookAction =
+  | { kind: 'start'; path: string }
+  | { kind: 'forget'; path: string }
+  | { kind: 'choose'; id: number }
+  | { kind: 'search_again' }
+  | { kind: 'draw_box'; path: string }
+  | { kind: 'tracker'; on: boolean };
 
 export interface TriggerConfig {
   mode: TriggerMode;
@@ -240,6 +290,7 @@ export interface SettingsStateDto {
   pitch: DictionaryItemDto[];
   staged_adds: StagedAddDto[];
   staged_removes: string[];
+  recommended: RecommendedDto[];
   unreadable: string[];
   library_empty: boolean;
   db_exists: boolean;
@@ -311,6 +362,27 @@ export interface UpdateApplyDto {
   restart_required: boolean;
   tag: string | null;
   message: string;
+}
+
+export interface RecommendedDto {
+  id: string;
+  name: string;
+  description: string;
+  url: string;
+  installed: boolean;
+}
+
+export interface RecommendedProgressEvent {
+  id: string;
+  phase: 'waiting' | 'downloading' | 'downloaded' | 'failed';
+  received: number;
+  total: number | null;
+  error: string | null;
+}
+
+export interface RecommendedResultDto {
+  paths: string[];
+  failed: string[];
 }
 
 export interface MeikiocrProgressEvent {

@@ -45,7 +45,24 @@ Get a dictionary before you start chibipop.
 Each dictionary is a `.zip` file in **Yomitan format**. chibipop reads
 these files directly. You do not need to install Yomitan.
 
-**Where to start.** Choose a definition dictionary from this table.
+**Recommended dictionaries (Windows).** chibipop can download these five
+Japanese dictionaries for you. Click **Download all** in **Quick Setup** or
+on the **Dictionaries** tab.
+
+| Dictionary | Contents |
+|---|---|
+| [Jitendex](https://jitendex.org/) | Japanese to English words |
+| [JMnedict for Yomitan](https://github.com/yomidevs/jmdict-yomitan) | names |
+| [Bee's Ultimate Kanji Dictionary](https://github.com/bee-san/bees-ultimate-kanji-dictionary) | single kanji |
+| [Jiten Frequency Dictionary](https://jiten.moe/frequency-dictionaries) | word frequency |
+| [Bee's Ultimate Grammar Dictionary](https://github.com/bee-san/bees-ultimate-grammar-dictionary) | grammar points |
+
+Each file comes from its publisher, not from chibipop. Each dictionary has
+its own license. The download needs about 100 MB, and the finished database
+needs about 900 MB. See
+[Managing your dictionaries](#6-managing-your-dictionaries).
+
+**Your own choice.** You can also choose a definition dictionary from this table.
 
 | Dictionary | Language | License |
 |---|---|---|
@@ -87,9 +104,13 @@ On Nix, you can use the [flake](#nix) instead.
 ### Windows
 
 1. Double-click `chibipop.exe` in the extracted folder.
-2. On the **Dictionaries** tab, click **Add…**.
-3. Select the dictionary `.zip` files from your download folder.
-4. Click **Apply**.
+2. In **Quick Setup**, click **Download all** under **Recommended dictionaries**.
+
+To use your own files instead:
+
+1. On the **Dictionaries** tab, click **+ Add .zip dictionary...**.
+2. Select the dictionary `.zip` files from your download folder.
+3. Click **Apply**.
 
 On a new install, chibipop opens settings because no dictionary database
 exists. The first build can take a few minutes. chibipop starts lookup live
@@ -261,6 +282,90 @@ The fixed socket verbs remain supported. See the
   A Derived profile can override the complete language map.
   Without a list, the profile searches every enabled terms Dictionary.
 
+### Look up only in chosen programs
+
+**Windows only.** Turn on **Only in chosen programs** in **Quick Setup** or
+**Text recognition**. Then add your games. chibipop reads the screen only while
+one of these programs has focus. An empty list does not limit lookup.
+
+### Read text straight from a game
+
+chibipop can take the text from a Windows game itself, so a lookup has no OCR
+mistakes. It uses LunaHook, a part of LunaTranslator. chibipop does not
+include these files.
+
+1. Download LunaTranslator from its [release page](https://github.com/HIllya51/LunaTranslator/releases) and unzip it.
+2. Open **Settings > Game Text** and click **Choose LunaTranslator folder**.
+3. Start the game. Pick it in **Hook a game** and click **Hook**.
+4. Go back to the game and advance the dialogue a few lines.
+
+chibipop compares the text in the game with the screen and picks the right
+one. A tray message tells you when it reads the game. It hooks the same game
+again each time you play. You still point at a word to look it up.
+
+- If the page shows the wrong text, click **Wrong text?** and choose the
+  matching line.
+- If the game shows no matching text for about 45 seconds, chibipop adds more
+  general hooks and searches one more time.
+- If no text matches, lookup continues with OCR. Click **Draw text box** and draw
+  a box around the text of the game to count what you read. You do this one time
+  for each game.
+- If Windows refuses access, run chibipop as administrator, as the game does.
+- The hook loads a library into the game. Do not use it with an online game
+  that has anti-cheat. An antivirus program can also block it. **Use OCR only**
+  reads a box that you draw and loads nothing into the game.
+- **Forget** stops the hook for that game.
+
+A **Hook this game** shortcut does step 3 for the focused game.
+
+### Use the text window
+
+The text window shows each line of the current game with your reading time, speed,
+and character count. It opens when chibipop reads the first line of a game, and the
+game keeps the focus. You can also open it from the tray with **Game text…**.
+
+Point at a word in the window and look it up as usual. The window tells chibipop
+the exact text, so the lookup needs no OCR and no browser extension.
+
+- **Vertical**, **A+**, **A−**, and **Light** change the text. **On top** keeps the
+  window above the game.
+- **Copy** beside a line copies it.
+- **Clear** removes the lines and starts the count again. NihongoTracker keeps the
+  characters that it already has.
+- To open the window only by hand, turn off **Settings > Game Text > Open with a game**.
+
+### Look up words on web pages
+
+In Chrome, Edge, Firefox, and similar browsers, chibipop asks the browser for the
+text under the pointer and ignores furigana. A picture, such as a manga page, still uses OCR. The first
+lookup after the browser starts can also use OCR.
+
+To use OCR for everything, turn off **Read web pages without OCR** in the
+**Where to look up** card.
+
+### Count the characters that you read
+
+**Settings > Game Text** shows the characters that you read in the current game.
+The count uses the text of the hook, or OCR of the text box. A repeated line, a
+line of the backlog, and a line that you skip do not count.
+
+With a text box, chibipop reads the box with your **Text reader** each time the
+text changes. With Google Lens, each read sends a picture of the box to Google.
+
+Turn on **Send to NihongoTracker** to add the count to your play session there.
+chibipop never makes a log. Open the dashboard of NihongoTracker, check the
+session, and click **Log** or **Discard**.
+
+### Switch between Japanese and Chinese
+
+**Windows only.** Set **Switch language** on the **Shortcuts** tab, or use the
+tray menu. The switch changes the text language of the default profile.
+
+The first switch gives each language its own dictionary list. chibipop reads
+the language of a dictionary from its readings. It puts a dictionary with an
+unclear language in both lists. After that, the **Dictionaries** tab edits the
+list of the current language.
+
 ### Other ways to search
 
 #### Dictionary search
@@ -326,6 +431,18 @@ An explicit empty role list stays empty.
 Click **Apply** to update the database in place. You can continue to use
 the popup during the update. A frequency dictionary change also updates
 the ranking.
+
+**Recommended dictionaries (Windows).** The **Recommended dictionaries** list
+shows while one of the five is missing.
+
+- The download skips each one that the library already holds.
+- chibipop downloads one archive at a time. A failure does not stop the others.
+- **Download missing** tries only the missing ones again.
+- chibipop checks the final address, title, update source, revision, and
+  contents of each archive. It does not import an archive that fails a check.
+- chibipop applies the new dictionaries when the download ends. If you have
+  other unsaved changes, it waits for you to click **Apply**.
+- chibipop does not update a dictionary after the import.
 
 **Linux.** Change the dictionary list on the **Dictionaries** tab.
 Click **Rebuild** to import the listed archives. The rebuild reads every
@@ -644,6 +761,20 @@ A replacement engine runs as a separate program, a plugin. chibipop sends
 it an image. For hover lookup, the plugin must return each word's text and
 position in that image. Text-only lines cannot produce a hover match.
 chibipop handles dictionary lookup, the popup, and the highlight.
+
+### Use Google Lens
+
+Google Lens is the most accurate reader. It reads Japanese and Chinese, and
+it needs an internet connection.
+
+1. Open **Text recognition** or **Quick Setup**.
+2. Set **Text reader** to **Google Lens**.
+3. Click **Apply**.
+
+chibipop sends a picture of the whole display under the pointer to Google.
+It sends a new picture only when the text near the pointer changes.
+After a failed request, chibipop waits 5 seconds. After a refused request, it
+waits 60 seconds. meikiocr stays available as the offline reader.
 
 ### Configure meikiocr
 

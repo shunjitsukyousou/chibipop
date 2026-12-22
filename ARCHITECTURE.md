@@ -18,6 +18,7 @@ src/                    Core lib `chibipop`: all behavior, no OS calls.
   analysis/             Japanese analysis over the committed IPADIC model.
   select/               Card selection state and the Gesture machine.
   config.rs settings.rs Shared Config and SettingsForm.
+  recommended.rs        Recommended Dictionary catalogue and checked download.
   present.rs            Unmeasured view model fed to the layout pass.
 crates/chibipop-linux/src/    Linux bin: a calloop daemon.
   capture/ cursor/      Capture backends; cursor channel rungs.
@@ -29,6 +30,7 @@ crates/chibipop-linux/src/    Linux bin: a calloop daemon.
 crates/chibipop-windows/src/  Windows bin: a GetMessageW loop.
   input/ action/ plugin/  Hooks, the actions they drive, the plugin host.
   ui/render/            Direct2D paint, DirectWrite TextMeasure adapter.
+  hook/                 The LunaHook process, its injection, and the game session.
   settings_ipc.rs       Named Pipe IPC server and `settings-ui` child launcher.
   settings_ui/          Embedded Tauri v2 backend (Settings, Popup, Search, Anki Editor, Diagnostics).
 crates/chibipop-windows/ui/  Svelte 5 + Vite frontend (Settings, Popup, Search, Anki Editor, Update).
@@ -354,12 +356,32 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - The Windows Worker owns the OCR engine. Apply queues engine and enablement changes through
   the existing Worker reload command, replaces the engine on that thread, and drops the old
   plugin host before publishing active status.
+- `text::lens` is the only network OCR engine. A user must select it. Its `OcrEngine::reads_page`
+  returns true. `TextSource` then reads the full display with one call and keeps the lines.
+  The kept lines answer until a text-sized change occurs in the capture box around the pointer.
+  A page needs no growth, wrap probe, tile, or sentence tile.
 - A disabled selection and a failed plugin start use Windows OCR. A strike-disabled plugin
   shuts down its host before reporting unavailable, which closes its process tree.
 - The MeikiOCR adapter caps ONNX and OpenCV worker threads through `config.toml`.
 - `scripts/measure_ocr_resources.ps1` reports parent, descendants, and process-tree totals
   for working set, private bytes, CPU, threads, and handles. The 100 MiB and 200 MiB goals
   remain measured targets, not guarantees.
+
+## Text from games
+
+- Core `hook` selects the text stream and has no OS calls. `Picker` needs two matches with OCR text
+  before it selects a stream. The configuration keeps the code and the low 16 bits of both contexts.
+- Windows `hook::host` runs `chibipop.exe hook-host` and loads `LunaHost64.dll` there. A fault in the
+  library ends only that process. JSON lines on standard input and output connect it to the daemon.
+- The daemon enters only a game that the user selected, and never a program of Windows.
+- The Worker still uses OCR to find the word under the pointer. `place_in_line` then finds that
+  position in the hooked line. OCR text stays in use when the two do not agree.
+- `hook::reading` counts characters from the hook or from OCR of the text box. A line counts one time,
+  and only when it stays long enough to read. Windows captures the box on its own thread.
+- `text::exact` holds text that a program supplies with its place. A hover with this text skips capture
+  and OCR. The text window reports the box of each visible character. A browser answers through UI
+  Automation on a thread of its own, and OCR stays the fallback.
+- `tracker` adds the count to a NihongoTracker play session. It must never make a log.
 
 ## Japanese analysis
 
@@ -429,6 +451,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   platform-interpreted field, and never a `[linux]` side table.
 - `application.background-on-close` is shared TOML state and defaults off.
   Windows Settings edits it in General. Linux preserves it without using it.
+- `application.only-in-apps` and `application.apps` gate screen lookup on Windows. The message loop
+  reads the focused program and withholds ticks, cursor moves, and lookup Bind presses.
+- `SwitchLanguage` changes `ocr.language` of the default profile on a separate thread. The dispatch
+  tick installs the result. A missing `per_language` list starts from the enabled terms.
 - The configuration uses no sentinel values. An unresolvable `popup.font` value falls
   back to the platform default font with a visible warning.
 - Each platform bin renders only the fields of its own platform. A save operation
@@ -502,6 +528,15 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - New imports enter the edited profile's term and pitch lists as enabled.
   Other explicit profile lists add them as disabled. Shared frequency lists add them as enabled.
 - The identity of a Dictionary is its exact installed name.
+- `recommended::SOURCES` is the fixed catalogue of five recommended Dictionaries. Windows Settings
+  downloads the missing ones only after a click. No start-up or background path downloads one.
+- The client accepts HTTPS only. `recommended::download` accepts an archive when the final URL, title,
+  update index, revision, and role match its catalogue entry. A rejected archive never reaches the library.
+- A recommended Dictionary counts as installed when a library or staged archive declares its exact
+  `indexUrl`. The dated titles of Jitendex and JMnedict cannot identify them.
+- Downloads run one at a time in a temporary folder. The UI stages the accepted archives through the
+  ordinary import path. It applies them at once only when the draft has no other changes.
+- The Linux settings window does not offer this download. The catalogue is in core for both platforms.
 - `term.freq` is a denormalized column. The hot lookup path reads it without a join.
 - Reindex is an in-place SQL transaction that must never read an archive. It runs after
   every change to strategy, order, or enabled state.
@@ -523,6 +558,7 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `LookupEngine` tries 1 or 2 large-to-small kana substitutions per prefix span (`つやゆよ`
   and `ツヤユヨ`) as plain candidates.
 - Exact plain matches rank ahead of small-kana fallback matches.
+- Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path.
 
 ## Verification
 

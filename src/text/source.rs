@@ -181,6 +181,44 @@ enum Frozen {
     Failed(String),
 }
 
+/// One full-display read of an engine that reads pages.
+struct Page {
+    region: PhysRect,
+    mask: CaptureMask,
+    pixels: Vec<u8>,
+    lines: Vec<OcrLine>,
+}
+
+/// The side of one compared block in pixels.
+const PAGE_BLOCK: i32 = 16;
+/// The changed pixels that make one block different.
+const PAGE_BLOCK_CHANGED: usize = 26;
+/// The color distance that makes one pixel different.
+const PAGE_PIXEL_CHANGED: i32 = 160;
+
+/// Return true when a text-sized change exists in `near`.
+/// Both buffers hold BGRA pixels of `region`.
+fn page_changed(old: &[u8], new: &[u8], region: PhysRect, near: PhysRect) -> bool {
+    let Some(near) = near.intersection(region) else { return true };
+    if old.len() != new.len() {
+        return true;
+    }
+    let (x0, y0) = (near.x - region.x, near.y - region.y);
+    let differs = |x: i32, y: i32| {
+        let at = ((y * region.w + x) * 4) as usize;
+        (at..at + 3).map(|i| (i32::from(old[i]) - i32::from(new[i])).abs()).sum::<i32>()
+            > PAGE_PIXEL_CHANGED
+    };
+    (y0..y0 + near.h).step_by(PAGE_BLOCK as usize).any(|by| {
+        (x0..x0 + near.w).step_by(PAGE_BLOCK as usize).any(|bx| {
+            let ys = by..(by + PAGE_BLOCK).min(y0 + near.h);
+            ys.flat_map(|y| (bx..(bx + PAGE_BLOCK).min(x0 + near.w)).map(move |x| (x, y)))
+                .filter(|&(x, y)| differs(x, y))
+                .count() >= PAGE_BLOCK_CHANGED
+        })
+    })
+}
+
 /// `TextSource` accepts a point and returns a text span.
 pub struct TextSource {
     capture: Box<dyn RegionCapture>,
@@ -202,6 +240,8 @@ pub struct TextSource {
     /// The code keeps two generations, so one read's tiles cannot evict each other.
     /// The passes that one read makes bound each generation.
     previous: Vec<Recognised>,
+    /// The last page of an engine that reads pages.
+    page: Option<Page>,
 }
 
 impl TextSource {
@@ -321,6 +361,7 @@ impl TextSource {
             frozen: None,
             recognised: Vec::new(),
             previous: Vec::new(),
+            page: None,
         }
     }
 
@@ -383,6 +424,7 @@ impl TextSource {
     /// Drop every lookup result owned by this source.
     pub fn clear_lookup_cache(&mut self) {
         self.frozen = None;
+        self.page = None;
         self.recognised.clear();
         self.previous.clear();
     }
@@ -469,7 +511,69 @@ impl TextSource {
         Some(pass)
     }
 
+    fn reads_page(&self) -> bool {
+        self.ocr.borrow().reads_page()
+    }
+
+    /// Read `region` with one engine call and keep the result.
+    /// The kept lines answer until the pixels in `near` change.
+    fn read_page(
+        &mut self,
+        region: PhysRect,
+        near: PhysRect,
+        mask: CaptureMask,
+        orientation: Orientation,
+    ) -> Result<(Vec<OcrLine>, Frame)> {
+        let mask = match self.frozen {
+            Some(_) => CaptureMask::NONE,
+            None => mask.clipped_to(region),
+        };
+        let started = std::time::Instant::now();
+        let frame = self.grab(region, 1, mask)?;
+        let capture_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let engine = self.engine_name();
+        let kept = self.page.as_ref().filter(|page| {
+            page.region == region && page.mask == mask
+                && !page_changed(&page.pixels, &frame.buf, region, near)
+        });
+        let reused = kept.is_some();
+        let started = std::time::Instant::now();
+        let lines = match kept {
+            Some(page) => page.lines.clone(),
+            None => {
+                let raw = self.ocr.borrow().recognise(&frame.buf, frame.w, frame.h)
+                    .with_context(|| format!("reading the page with {engine}"))?;
+                let lines = to_desktop(raw, PhysPoint { x: region.x, y: region.y }, 1, mask);
+                self.page = Some(Page { region, mask, pixels: frame.buf.clone(), lines: lines.clone() });
+                lines
+            }
+        };
+        let lines = drop_slivers(lines, orientation);
+        let lines = if self.settings.discard_furigana { discard_furigana(lines) } else { lines };
+        self.log_capture(CaptureLog {
+            frame: &frame,
+            region,
+            factor: 1,
+            mask,
+            reused,
+            capture_ms,
+            ocr_ms: started.elapsed().as_secs_f64() * 1000.0,
+            lines: &lines,
+            outcome: "ok",
+            error: None,
+        });
+        Ok((lines, frame))
+    }
+
     fn resolve_at_verbose(&mut self, cursor: PhysPoint, mask: CaptureMask) -> Result<PassOne> {
+        if self.reads_page() {
+            let region = self.frozen_region()
+                .unwrap_or_else(|| self.capture.bounds_containing(cursor));
+            let near = region_around(cursor, self.settings.prefer_vertical, self.settings.capture);
+            let (lines, _) = self.read_page(region, near, mask, box_orientation(near))?;
+            let resolved = resolve(&lines, cursor, near, self.settings.scan_alphanumeric);
+            return Ok(PassOne { lines, resolved, region, boxes: vec![near] });
+        }
         if let Some(pass) = self.reuse_frozen_pass_one(cursor, mask) {
             return Ok(pass);
         }
@@ -529,7 +633,11 @@ impl TextSource {
         region: PhysRect,
         mask: CaptureMask,
     ) -> Result<RegionRead> {
-        let (lines, frame) = self.recognise_at_capture(region, self.settings.upscale, mask)?;
+        let (lines, frame) = if self.reads_page() {
+            self.read_page(region, region, mask, box_orientation(region))?
+        } else {
+            self.recognise_at_capture(region, self.settings.upscale, mask)?
+        };
         let resolved = resolve(&lines, cursor, region, self.settings.scan_alphanumeric);
         Ok(RegionRead {
             lines,
@@ -567,6 +675,11 @@ impl TextSource {
         let read = |source: &mut Self| -> Result<Option<String>> {
             // Keep one cache generation for this logical read, like the tiled hover path.
             source.previous = std::mem::take(&mut source.recognised);
+            if source.reads_page() {
+                let near = anchor.inflated(anchor.w.max(anchor.h) * 2, anchor.w.max(anchor.h) * 2);
+                let (lines, _) = source.read_page(bounds, near, mask, orientation)?;
+                return Ok(sentence::sentence_at(&lines, anchor, orientation));
+            }
             let mut all_lines = Vec::new();
             for tile in regions {
                 let (mut lines, _) = source.recognise_oriented(
@@ -878,6 +991,13 @@ impl TextSource {
         let Some(pass_one) = resolved else { return Ok((None, scan, lines)) };
         if collect {
             scan.extend(boxes.into_iter().map(|rect| ScanRect { rect, kind: ScanKind::Pass1 }));
+        }
+        // A page already holds the lines that probes and tiles read.
+        if self.reads_page() {
+            if collect {
+                scan.push(ScanRect { rect: pass_one.span.anchor, kind: ScanKind::Anchor });
+            }
+            return Ok((Some(pass_one), scan, lines));
         }
         let wrapped = if let Some((probes, wrapped)) =
             self.probe_wrap(&lines, cursor, region, pass_one.orientation, mask)

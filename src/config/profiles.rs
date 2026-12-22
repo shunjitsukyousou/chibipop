@@ -14,6 +14,7 @@ pub struct Config {
     pub application: ApplicationConfig,
     pub plugins: PluginsConfig,
     pub debug: DebugConfig,
+    pub hook: crate::hook::HookConfig,
     #[serde(skip)]
     pub(crate) legacy_dictionaries: Option<super::migration::LegacyDictionaries>,
 }
@@ -91,11 +92,14 @@ pub enum BindAction {
     OcrClipboard,
     AnkiAdd,
     StaticRegion,
+    SwitchLanguage,
+    HookGame,
 }
 
 impl BindAction {
-    pub const ALL: [Self; 7] = [Self::Lookup, Self::SelectedText, Self::Search,
-        Self::SentenceSearch, Self::OcrClipboard, Self::AnkiAdd, Self::StaticRegion];
+    pub const ALL: [Self; 9] = [Self::Lookup, Self::SelectedText, Self::Search,
+        Self::SentenceSearch, Self::OcrClipboard, Self::AnkiAdd, Self::StaticRegion,
+        Self::SwitchLanguage, Self::HookGame];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -106,11 +110,41 @@ impl BindAction {
             Self::OcrClipboard => "OCR to clipboard",
             Self::AnkiAdd => "Anki add",
             Self::StaticRegion => "Set sentence area",
+            Self::SwitchLanguage => "Switch language",
+            Self::HookGame => "Hook this game",
         }
     }
 
     pub fn allows_profile(self) -> bool {
-        !matches!(self, Self::AnkiAdd | Self::StaticRegion)
+        !matches!(self, Self::AnkiAdd | Self::StaticRegion | Self::SwitchLanguage | Self::HookGame)
+    }
+}
+
+impl ProfileSettings {
+    /// Switches between Japanese and Chinese.
+    /// `chinese` lists term Dictionaries with their language, when it is known.
+    /// A language without a list gets one from the enabled terms.
+    pub fn switch_language(&mut self, chinese: &BTreeMap<String, Option<bool>>) -> String {
+        let lists = &mut self.dictionaries.per_language;
+        let from = self.ocr.language.clone();
+        let to = if is_chinese(&from) {
+            default_ocr_language()
+        } else {
+            lists.keys().find(|tag| is_chinese(tag)).cloned()
+                .unwrap_or_else(|| CHINESE_LANGUAGE.to_string())
+        };
+        for tag in [&from, &to] {
+            if lists.contains_key(tag) { continue; }
+            let names: Vec<String> = self.dictionaries.terms.enabled.iter()
+                .filter(|name| chinese.get(*name).copied().flatten()
+                    .is_none_or(|found| found == is_chinese(tag)))
+                .cloned().collect();
+            if !names.is_empty() {
+                lists.insert(tag.clone(), names);
+            }
+        }
+        self.ocr.language = to.clone();
+        to
     }
 }
 

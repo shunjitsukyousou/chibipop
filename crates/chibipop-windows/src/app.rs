@@ -672,6 +672,7 @@ fn runtime_status_labels(runtime: &OcrRuntime) -> (String, String) {
     let engine = match runtime.engine.as_str() {
         "" => "Not running".to_string(),
         "windows-ocr" => "Windows OCR".to_string(),
+        chibipop::text::lens::ENGINE => "Google Lens".to_string(),
         name => name.to_string(),
     };
     if !runtime.available {
@@ -1006,6 +1007,17 @@ pub fn run(
     // Defer OpenSettings to the message loop.
     let mut search_windows: Vec<crate::ui::search_window::SearchWindow> = Vec::new();
     let mut search_was_focused = false;
+    let mut focused_app = crate::foreground::FocusedApp::default();
+    let mut app_was_blocked = false;
+    let mut game_hook = crate::hook::GameHook::default();
+    let mut hook_screen: Option<OcrAnswer> = None;
+    let mut pointed = crate::text::pointed::TextUnderPointer::new(worker.trigger().clone());
+    let mut shown_stats = None;
+    // The request waits until the settings process is ready.
+    let mut open_text: Option<bool> = None;
+    let mut box_read: Option<(String, OcrAnswer)> = None;
+    let (language_tx, language_rx) = mpsc::channel::<Result<LanguageSwitch>>();
+    let mut language_pending = false;
     // An authorized add that waits for a region.
     // See `PendingShot`.
     let mut pending_shots = std::collections::VecDeque::<PendingShot>::new();
@@ -1140,6 +1152,9 @@ pub fn run(
                     pending_edits: &mut pending_edits,
                     force_edit_next_add: &mut force_edit_next_add,
                     analysis: &analysis_service,
+                    hooked: game_hook.line(),
+                    pointed: &mut pointed,
+                    browser_ocr: cfg.application.browser_ocr,
                 },
             )
         };
@@ -1178,6 +1193,21 @@ pub fn run(
                     cfg: controller_cfg,
                     session: default_session.clone(),
                 });
+            }
+        }};
+    }
+
+    macro_rules! hook_game {
+        ($path:expr) => {{
+            let path: String = $path;
+            if crate::hook::is_system_program(&path) {
+                eprintln!("chibipop: the text hook does not enter {path}");
+            } else {
+                if cfg.hook.game(&path).is_none_or(|game| game.ocr_only) {
+                    save_hook(config_path, &mut cfg, |hook| hook.remember(&path, None));
+                }
+                let chinese = crate::config::is_chinese(&live.language);
+                game_hook.start(&path, &cfg.hook, chinese);
             }
         }};
     }
@@ -1223,6 +1253,18 @@ pub fn run(
             drive!(Event::DismissRequested);
         }
         search_was_focused = search_focused;
+
+        // An own window pauses lookup but keeps an open popup.
+        let focus = focused_app.update();
+        let app_blocked = cfg.application.only_in_apps && {
+            let blocked = !cfg.application.allows_app(focused_app.name());
+            if blocked && focus == crate::foreground::Focus::App && !app_was_blocked {
+                drive!(Event::DismissRequested);
+            }
+            app_was_blocked = blocked && focus == crate::foreground::Focus::App;
+            blocked
+        };
+        let lookup_off = search_focused || app_blocked && !pointed.over_page(cursor_now());
 
         let _ = Hooks::take_back();
         if Hooks::take_escape() {
@@ -1284,7 +1326,7 @@ pub fn run(
             let cursor_pos = cursor_now();
             for edge in Hooks::take_configured_binds() {
                 if edge.action == crate::config::BindAction::Lookup {
-                    if edge.down && !search_focused {
+                    if edge.down && !lookup_off {
                         let Some(bind) = catalog.config.binds.iter().find(|bind| {
                             bind.id == edge.id.as_ref()
                                 && bind.action == edge.action
@@ -1357,6 +1399,18 @@ pub fn run(
                 }
                 match action {
                     crate::config::BindAction::Lookup => {}
+                    crate::config::BindAction::HookGame => {
+                        if let Some(program) = focused_app.program()
+                            .filter(|_| focus == crate::foreground::Focus::App)
+                        {
+                            hook_game!(program.path);
+                        }
+                    }
+                    crate::config::BindAction::SwitchLanguage => {
+                        if !std::mem::replace(&mut language_pending, true) {
+                            spawn_language_switch(config_path, &db_path, &language_tx);
+                        }
+                    }
                     crate::config::BindAction::Search
                     | crate::config::BindAction::SentenceSearch => {
                         capture_guard_prev_visible.set(false);
@@ -1542,7 +1596,121 @@ pub fn run(
                 });
             }
             poll_search_windows(&mut search_windows);
-            if !search_focused {
+            if let Ok(switched) = language_rx.try_recv() {
+                language_pending = false;
+                match switched {
+                    Ok(switch) => {
+                        let previous = cfg.clone();
+                        let previous_dicts = dicts.clone();
+                        let notice = switch.notice();
+                        drive!(Event::DismissRequested);
+                        install_runtime_catalog!(switch.config, previous, previous_dicts);
+                        settings_ipc.send(&DaemonToClient::ConfigUpdated);
+                        if let Some(t) = tray.as_ref() {
+                            t.notify("chibipop", &notice);
+                        }
+                    }
+                    Err(error) => eprintln!("chibipop: switching language failed: {error:#}"),
+                }
+            }
+            let chinese = crate::config::is_chinese(&live.language);
+            let program = (focus == crate::foreground::Focus::App)
+                .then(|| focused_app.program()).flatten();
+            game_hook.poll(program.as_ref(), &cfg.hook, chinese);
+            if let Some(read) = hook_screen.as_ref().map(mpsc::Receiver::try_recv) {
+                if let Ok(Ok(lines)) = &read {
+                    if let Some((path, key)) = game_hook.screen(&joined_text(lines)) {
+                        save_hook(config_path, &mut cfg, |hook| hook.remember(&path, Some(key)));
+                    }
+                }
+                if !matches!(read, Err(mpsc::TryRecvError::Empty)) {
+                    hook_screen = None;
+                }
+            } else if game_hook.wants_screen() && controller.popup().is_none() {
+                let area = program.as_ref().filter(|program| game_hook.is_game(&program.path))
+                    .and_then(crate::foreground::Program::area);
+                if let Some(area) = area {
+                    game_hook.screen_requested();
+                    hook_screen = crate::text::capture::capture_upscaled_by(area, 1)
+                        .and_then(|frame| request_ocr(frame, &default_session, &ocr_jobs))
+                        .inspect_err(|error| eprintln!("chibipop: reading the game failed: {error:#}"))
+                        .ok();
+                }
+            }
+            let box_area = program.as_ref().filter(|program| {
+                controller.popup().is_none() && !game_hook.reads(&program.path)
+            }).and_then(|program| {
+                let text_box = cfg.hook.game(&program.path)?.text_box?;
+                Some((program.path.as_str(), text_box.on_screen(program.area()?)))
+            });
+            if let Some((path, answer)) = &box_read {
+                let read = answer.try_recv();
+                if let Ok(Ok(lines)) = &read {
+                    let lines = if live.discard_furigana {
+                        crate::text::layout::discard_furigana(lines.clone())
+                    } else {
+                        lines.clone()
+                    };
+                    if !game_hook.reads(path) {
+                        game_hook.reader.line(path, &joined_text(&lines), false);
+                    }
+                }
+                if matches!(read, Ok(Err(_)) | Err(mpsc::TryRecvError::Disconnected)) {
+                    game_hook.reader.look_again();
+                }
+                if !matches!(read, Err(mpsc::TryRecvError::Empty)) {
+                    box_read = None;
+                }
+            } else if let Some((path, frame)) = game_hook.reader.look(box_area) {
+                match request_ocr(frame, &default_session, &ocr_jobs) {
+                    Ok(answer) => box_read = Some((path, answer)),
+                    Err(error) => {
+                        eprintln!("chibipop: reading the text box failed: {error:#}");
+                        game_hook.reader.look_again();
+                    }
+                }
+            }
+            if let Some(notice) = game_hook.take_notice() {
+                if let Some(t) = tray.as_ref() {
+                    t.notify("chibipop", &notice);
+                }
+            }
+            if game_hook.reader.take_wants_window() && !cfg.hook.keep_window_closed {
+                open_text = Some(false);
+            }
+            if open_text.is_some() {
+                if let Err(error) = settings_child.ensure_running(
+                    config_path, &db_path, settings_ipc.pipe_name(), None,
+                ) {
+                    eprintln!("chibipop: opening the text window failed: {error:#}");
+                    open_text = None;
+                }
+            }
+            if settings_ipc.is_connected() {
+                if let Some(focus) = open_text.take() {
+                    settings_ipc.send(&DaemonToClient::ShowTextWindow { focus });
+                }
+                let (all, lines) = game_hook.reader.take_lines();
+                if all || !lines.is_empty() {
+                    settings_ipc.send(&DaemonToClient::TextLines { all, lines });
+                }
+                let path = game_hook.reader.path();
+                let stats = crate::settings_ipc::TextStats {
+                    game: (!path.is_empty()).then(|| path.to_string()),
+                    characters: game_hook.reader.total(),
+                    seconds: game_hook.reader.seconds(),
+                    tracker: game_hook.reader.tracker_state(),
+                    chinese,
+                };
+                if shown_stats.as_ref() != Some(&stats) {
+                    shown_stats = Some(stats.clone());
+                    settings_ipc.send(&DaemonToClient::TextStats { stats });
+                }
+                if let Some(status) = game_hook.status(&cfg.hook) {
+                    settings_ipc.send(&DaemonToClient::HookStatus { status });
+                }
+            }
+            if !lookup_off {
                 drive!(Event::Tick { cursor: cursor_pos, button_h: 0 });
             }
 
@@ -1570,7 +1738,7 @@ pub fn run(
                     PhysPoint { x: i32::MIN, y: i32::MIN }
                 }
             });
-            if cursor.x != i32::MIN && !search_focused {
+            if cursor.x != i32::MIN && !lookup_off {
                 drive!(Event::CursorMoved { pos: cursor });
             }
 
@@ -1637,7 +1805,70 @@ pub fn run(
             while let Some(ipc_msg) = settings_ipc.try_recv() {
                 match ipc_msg {
                     ClientToDaemon::PopupCaptureHidden { .. } => {}
+                    ClientToDaemon::HookGame { path } => hook_game!(path),
+                    ClientToDaemon::ForgetGame { path } => {
+                        if game_hook.is_game(&path) {
+                            game_hook.stop();
+                        }
+                        save_hook(config_path, &mut cfg, |hook| hook.forget(&path));
+                    }
+                    ClientToDaemon::ChooseHook { id } => {
+                        if let Some((path, key)) = game_hook.choose(id) {
+                            save_hook(config_path, &mut cfg, |hook| hook.remember(&path, Some(key)));
+                        }
+                    }
+                    ClientToDaemon::SearchHook => {
+                        if let Some(path) = game_hook.search_again() {
+                            save_hook(config_path, &mut cfg, |hook| hook.remember(&path, None));
+                        }
+                    }
+                    ClientToDaemon::SetTracker { on } => {
+                        save_hook(config_path, &mut cfg, |hook| hook.tracker = on);
+                    }
+                    ClientToDaemon::TextPage { window, page } => pointed.set_page(window, page),
+                    ClientToDaemon::TextWindowOpened => {
+                        game_hook.reader.send_all_lines();
+                        shown_stats = None;
+                    }
+                    ClientToDaemon::OpenTextWindow => open_text = Some(true),
+                    ClientToDaemon::SetTextWindow { on } => {
+                        save_hook(config_path, &mut cfg, |hook| hook.keep_window_closed = !on);
+                    }
+                    ClientToDaemon::ClearText => game_hook.reader.clear(),
+                    ClientToDaemon::DrawTextBox { path } => {
+                        drive!(Event::DismissRequested);
+                        // The game needs a moment to come to the front.
+                        std::thread::sleep(std::time::Duration::from_millis(300));
+                        let window = crate::foreground::window_of(&path)
+                            .and_then(|program| program.area());
+                        if window.is_none() {
+                            if let Some(t) = tray.as_ref() {
+                                t.notify("chibipop", "Start the game first, then draw the box.");
+                            }
+                        }
+                        disarm_for_selection();
+                        let drawn = window.and_then(|window| Some((region_selection.run()?, window)));
+                        for event in selection_release_events(Hooks::take_configured_binds()) {
+                            drive!(event);
+                        }
+                        if let Some((drawn, window)) = drawn {
+                            match chibipop::hook::TextBox::from_drawing(drawn, window) {
+                                Some(text_box) => save_hook(config_path, &mut cfg, |hook| {
+                                    hook.set_text_box(&path, text_box);
+                                }),
+                                None => {
+                                    if let Some(t) = tray.as_ref() {
+                                        t.notify("chibipop", "Draw the box inside the game window.");
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    ClientToDaemon::SetHookFolder { folder } => {
+                        save_hook(config_path, &mut cfg, |hook| hook.folder = folder);
+                    }
                     ClientToDaemon::Hello => {
+                        game_hook.forget_status();
                         shown_runtime = None;
                         sync_runtime_status(
                             &settings_ipc,
@@ -1690,6 +1921,9 @@ pub fn run(
                                         pending_edits: &mut pending_edits,
                                         force_edit_next_add: &mut force_edit_next_add,
                                         analysis: &analysis_service,
+                                        hooked: game_hook.line(),
+                                        pointed: &mut pointed,
+                                        browser_ocr: cfg.application.browser_ocr,
                                     },
                                 );
                             }
@@ -2379,6 +2613,12 @@ pub fn run(
                         sentence: None,
                     });
                 }
+                TrayCommand::OpenText => open_text = Some(true),
+                TrayCommand::SwitchLanguage => {
+                    if !std::mem::replace(&mut language_pending, true) {
+                        spawn_language_switch(config_path, &db_path, &language_tx);
+                    }
+                }
                 TrayCommand::SetDefaultProfile(id) => {
                     let previous = cfg.clone();
                     let previous_dicts = dicts.clone();
@@ -2681,6 +2921,11 @@ fn open_ocr_backend(
 ) -> Result<OcrBackend> {
     match resolve_engine(ocr_engine, enabled) {
         EngineChoice::Builtin => open_builtin_backend(language, monitor),
+        EngineChoice::Lens => Ok(OcrBackend {
+            engine: Box::new(chibipop::text::lens::LensOcr::default()),
+            name: ocr_engine.to_string(),
+            language: language.to_string(),
+        }),
         EngineChoice::Plugin(name) => match spawn_plugin_engine(&name) {
             Ok(plugin) => {
                 let name = plugin.name.clone();
@@ -3074,6 +3319,10 @@ struct Exec<'a> {
     pending_edits: &'a mut std::collections::VecDeque<PendingEdit>,
     force_edit_next_add: &'a mut bool,
     analysis: &'a chibipop::analysis::Service,
+    /// The last line of the text hook.
+    hooked: Option<Arc<str>>,
+    pointed: &'a mut crate::text::pointed::TextUnderPointer,
+    browser_ocr: bool,
 }
 
 /// Drives one event and its immediate feedback.
@@ -3184,14 +3433,14 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
         // It therefore sends no mask rectangles, and `popup` is unread here.
         // (ARCHITECTURE.md#capture-and-masking).
         Command::RequestLookup { id, point, popup: _, session } => {
-            let _ = x.trigger_tx.send(Trigger {
-                kind: TriggerKind::Hover(Hover {
-                    at: point,
-                    mask: CaptureMask::NONE,
-                    session,
-                }),
-                id,
-            });
+            let hover = Hover {
+                at: point,
+                mask: CaptureMask::NONE,
+                session,
+                hooked: x.hooked.clone(),
+                exact: None,
+            };
+            x.pointed.send(id, hover, x.browser_ocr, x.trigger_tx);
             None
         }
         // Windows excludes its popup at the OS level. The hide flag has no effect.
@@ -3204,6 +3453,8 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
                         orientation,
                         mask: CaptureMask::NONE,
                         session,
+                        hooked: x.hooked.clone(),
+                        exact: x.pointed.sentence(anchor),
                     }),
                     id,
                 }),
@@ -3559,7 +3810,7 @@ fn command_diagnostic(cmd: &Command) -> String {
 /// open a plugin directory. `layout::link_action` allows only `http`/`https`
 /// because the URL comes from a Dictionary file. The shell can start any
 /// other scheme.
-fn open_url(url: &str) {
+pub(crate) fn open_url(url: &str) {
     let wide: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
     // SAFETY: `wide` is NUL-terminated UTF-16 and stays valid for this call.
     // The OS reads it only. A URL that it cannot open causes no effect.
@@ -3893,6 +4144,110 @@ fn persist_screenshot_target(
         }
         _ => Ok(None),
     }
+}
+
+/// Changes the `[hook]` section of the latest saved configuration.
+fn save_hook(
+    config_path: &Path,
+    cfg: &mut Config,
+    edit: impl FnOnce(&mut chibipop::hook::HookConfig),
+) {
+    let saved = crate::config::load_or_create(config_path).and_then(|mut latest| {
+        edit(&mut latest.hook);
+        latest.save(config_path)?;
+        Ok(latest.hook)
+    });
+    match saved {
+        Ok(hook) => cfg.hook = hook,
+        Err(error) => eprintln!("chibipop: saving the text hook failed: {error:#}"),
+    }
+}
+
+type OcrAnswer = mpsc::Receiver<std::result::Result<Vec<crate::text::layout::OcrLine>, String>>;
+
+fn joined_text(lines: &[crate::text::layout::OcrLine]) -> String {
+    lines.iter()
+        .map(|line| line.words.iter().map(|word| word.text.as_str()).collect::<String>())
+        .collect::<Vec<_>>().join("\n")
+}
+
+/// Reads one picture of a game with the current OCR engine.
+fn request_ocr(
+    frame: chibipop::text::Frame,
+    session: &ProfileSession,
+    jobs: &crate::action::OcrJobs,
+) -> Result<OcrAnswer> {
+    let (result_tx, result_rx) = mpsc::channel();
+    jobs.send(crate::action::OcrRequest {
+        bgra_buf: frame.buf,
+        width: frame.w,
+        height: frame.h,
+        session: session.clone(),
+        result_tx,
+    })?;
+    Ok(result_rx)
+}
+
+/// The saved result of one language switch.
+struct LanguageSwitch {
+    config: Config,
+    chinese: bool,
+    has_dictionary: bool,
+    reader_reads_it: bool,
+}
+
+impl LanguageSwitch {
+    fn notice(&self) -> String {
+        let mut text = if self.chinese { "Reading Chinese." } else { "Reading Japanese." }.to_string();
+        if !self.has_dictionary {
+            text.push_str(" No dictionary for this language is enabled. Add one in Settings.");
+        }
+        if !self.reader_reads_it {
+            text.push_str(" The text reader does not read it. Choose Google Lens in Settings.");
+        }
+        text
+    }
+}
+
+/// Switches the language of the default profile and saves it.
+fn switch_language(config_path: &Path, db_path: &Path) -> Result<LanguageSwitch> {
+    let known = if db_path.is_file() {
+        SqliteDictionary::open(db_path)?.chinese_dictionaries()?
+    } else {
+        std::collections::BTreeMap::new()
+    };
+    let id = crate::config::load_or_create(config_path)?.default_profile;
+    let mut result = None;
+    let config = update_profile_settings(config_path, &id, |settings| {
+        let tag = settings.switch_language(&known);
+        let has_dictionary = settings.dictionaries.per_language.get(&tag)
+            .is_some_and(|names| !names.is_empty());
+        let chinese = crate::config::is_chinese(&tag);
+        let reads = match settings.ocr.engine.as_str() {
+            "builtin" => recogniser_available(&tag),
+            "meikiocr" => !chinese,
+            _ => true,
+        };
+        result = Some((chinese, has_dictionary, reads));
+        true
+    })?;
+    let (config, (chinese, has_dictionary, reader_reads_it)) =
+        config.zip(result).context("the default profile no longer exists")?;
+    Ok(LanguageSwitch { config, chinese, has_dictionary, reader_reads_it })
+}
+
+/// Runs the switch away from the input hooks.
+/// The next dispatch tick installs the result.
+fn spawn_language_switch(
+    config_path: &Path,
+    db_path: &Path,
+    done: &mpsc::Sender<Result<LanguageSwitch>>,
+) {
+    let (config_path, db_path, done) =
+        (config_path.to_path_buf(), db_path.to_path_buf(), done.clone());
+    thread::spawn(move || {
+        let _ = done.send(switch_language(&config_path, &db_path));
+    });
 }
 
 /// Loads, validates, and saves the selected default profile.
@@ -4789,6 +5144,8 @@ mod tests {
                 orientation: crate::text::layout::Orientation::Horizontal,
                 mask: CaptureMask::NONE,
                 session,
+                hooked: None,
+                exact: None,
             }),
             id: RequestId(7),
         });

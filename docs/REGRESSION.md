@@ -41,6 +41,7 @@ Raise the Linux ceiling only in a reviewed pull request.
 Cases 1.31-1.47 cover Search, hover, clipboard, furigana, sentence-field,
 audit-isolation, cache invalidation, profile catalog, Inflection chain setting, Follow pointer lock behavior,
 Hold and Toggle binds, and the bind conflict warning.
+Case 1.42a covers the recommended Dictionary download.
 Cases 1.30.11-1.30.16 and 1.30.18 cover screenshot modes, saved targets, and picture format.
 Existing settings, plugin, and live-log cases retain their identifiers.
 Record the exact feature-bearing revision.
@@ -2315,6 +2316,24 @@ Restore only disposable fixture changes.
 
 ---
 
+<a id="case-1-42a"></a>
+### 1.42a Recommended Dictionary download
+
+Run these cases on Windows with a disposable install and an internet connection.
+
+| ID | Case | Steps and expected result |
+|---|---|---|
+| 1.42a | First install | Start with an empty library. Open **Quick Setup** and click **Download all**. Each row must show its progress, then **Downloaded**. The build must start without a click on Apply. The list must close, and a lookup must work without a restart. |
+| 1.42a.1 | Skip and retry | Remove one recommended Dictionary and click Apply. The list must return with **Download missing (1)**. Click it. Only the missing row must download. |
+| 1.42a.2 | Failure | Disconnect the network and click the button. Each missing row must show **Failed** with a reason. The library and the database must stay unchanged. |
+| 1.42a.3 | Unsaved changes | Change a popup setting without Apply, then download. The status line must ask for Apply. The popup setting must not save before that click. |
+| 1.42a.4 | No automatic download | Start chibipop with an empty library and do not click. It must not connect to a dictionary publisher. |
+
+**Evidence and cleanup.** Record the status text, screenshots, and tested revision.
+Delete the disposable install.
+
+---
+
 <a id="case-1-43"></a>
 ### 1.43 Profile catalog and Bind behavior
 
@@ -2404,6 +2423,49 @@ Run these cases on Windows.
 
 **Evidence and cleanup.** Record the status text, screenshots, saved configuration, and tested revision.
 Restore the configuration.
+
+---
+
+### 1.48 Chosen programs, language switch, and Google Lens - added 2026-12-21, not run
+
+1. Turn on **Only in chosen programs** and add one program. Focus it and hover text. The popup appears.
+2. Focus another program. The popup closes, and hover shows nothing.
+3. Set a **Switch language** shortcut. Press it with a Japanese and a Chinese dictionary installed.
+   A tray message names the language. Lookup uses only the dictionaries of that language.
+4. Press it again. The Japanese list is the same as before.
+5. Set **Text reader** to **Google Lens**. Hover several words on a still screen.
+   The log shows `reused=false` one time, then `reused=true`.
+6. Disconnect the network and change the text. The log shows one failed request, then a pause.
+
+---
+
+### 1.49 Text from games - added 2026-12-21, not run
+
+Use one 32-bit game and one 64-bit game.
+
+1. Open **Settings > Game Text** without LunaHook files. The page shows **Set up once**.
+   Choose a wrong folder. An error shows. Choose the LunaTranslator folder. The setup card closes.
+2. Hook the game and advance the dialogue. The page shows **Reading** and the current line.
+3. Hover a word that OCR misreads. The popup shows the correct word.
+4. Close and start the game. The hook returns, and no search starts.
+5. Click **Wrong text?** and choose another line. The current line changes.
+6. End the `chibipop.exe hook-host` process. The game continues, and lookup uses OCR.
+7. Quit chibipop. The game continues, and no `hook-host` process stays.
+8. Hook a game that runs as administrator from a normal chibipop. The page names the reason.
+   Hook a game that LunaHook does not support and play for two minutes. The page says that no text
+   matches, and a tray message explains the text box.
+9. Pick a game and click **Use OCR only**. The game comes to the front. Draw a box around the text.
+   No `hook-host` process starts. The count grows after each line, and not for the backlog.
+10. Change the size of the game window. The count continues.
+11. Turn on **Send to NihongoTracker** and read for a minute in a linked game. The play session on
+    its dashboard shows the characters. No log exists. Click **Log**. The form has the same count.
+12. Read the first line of a game. The text window opens, and the game keeps the focus. Look up a
+    word in the window, also after a scroll, a resize, a move to another display, and with vertical text.
+    The log shows no OCR for these lookups. Add a card. Its sentence is the sentence of the window.
+13. Close the text window. It stays closed until the next start of a game. The tray opens it again.
+14. Look up a word on a web page in Chrome, Edge, and Firefox. The log shows no OCR. Look up a word in
+    a picture. OCR reads it. Turn off **Read web pages without OCR**. OCR reads the page.
+15. Quit NihongoTracker. The page says that it is not running. Start it. The count arrives.
 
 ---
 

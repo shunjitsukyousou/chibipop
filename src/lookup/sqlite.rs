@@ -519,6 +519,42 @@ impl Dictionary for SqliteDictionary {
     }
 }
 
+/// The number of rows that show the language of one Dictionary.
+const LANGUAGE_SAMPLE: usize = 400;
+
+impl SqliteDictionary {
+    /// Reads whether each term Dictionary is Chinese, from its readings.
+    /// `None` means that no sampled reading shows the language.
+    pub fn chinese_dictionaries(&self) -> Result<std::collections::BTreeMap<String, Option<bool>>> {
+        let mut found = std::collections::BTreeMap::new();
+        for dict in Dictionary::dicts(self)? {
+            let mut stmt = self.conn.prepare(
+                "SELECT surface, reading FROM term WHERE dict_id = ?1 LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(
+                rusqlite::params![dict.dict_id, LANGUAGE_SAMPLE as i64],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?)),
+            )?;
+            let (mut kana, mut phonetic) = (0, 0);
+            for row in rows {
+                let (surface, reading) = row?;
+                let reading = reading.unwrap_or_default();
+                let is_kana = |c| matches!(c, '\u{3041}'..='\u{30FF}');
+                if surface.chars().chain(reading.chars()).any(is_kana) {
+                    kana += 1;
+                } else if reading.chars().any(|c| c.is_ascii_alphabetic()
+                    || matches!(c, '\u{00C0}'..='\u{024F}' | '\u{3105}'..='\u{312F}'))
+                {
+                    phonetic += 1;
+                }
+            }
+            let chinese = (kana + phonetic > 0).then_some(phonetic > kana);
+            found.insert(dict.name, chinese);
+        }
+        Ok(found)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

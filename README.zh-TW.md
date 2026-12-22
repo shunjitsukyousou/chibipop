@@ -131,7 +131,8 @@ chibipop 會讀取指標周圍的螢幕內容。外掛也會以你完整的使�
 
 - **請將儲存的螢幕截圖視為私人資料。** Anki 卡片可以包含螢幕截圖。chibipop 會在 `screenshots` 資料夾中保留一份副本，Anki 會再保留另一份。
 - 只加入你信任的外掛。外掛是獨立的程式。
-- chibipop 只在你按一下 **Check for updates** 時使用網路。在 Windows 上，之後它可以用新版本取代 `chibipop.exe`。
+- 如果你選擇 **Google Lens** 作為文字讀取器，chibipop 會把指標所在顯示器的畫面傳送給 Google。
+- 除此之外，chibipop 只在你按一下 **Check for updates** 時使用網路。在 Windows 上，之後它可以用新版本取代 `chibipop.exe`。
 - chibipop 會把 Anki 卡片送到你自己電腦上的 AnkiConnect，位址是 `http://localhost:8765`，除非你更改位址。
 - chibipop 絕不會在第一次執行時下載模型。
 

@@ -9,7 +9,10 @@ use std::collections::{HashMap, HashSet};
 pub const MAX_LOOKUP_CHARS: usize = 25;
 pub const MAX_RESULTS: usize = 10;
 const DEFAULT_FREQ: f64 = 999_999.0;
-const SEPARATORS: &[char] = &['、', '。', '「', '」', '！', '？', '…', '\n'];
+const SEPARATORS: &[char] = &[
+    '、', '。', '「', '」', '！', '？', '…', '\n', '，', '；', '：', '“', '”', '‘', '’',
+    '（', '）', '『', '』', '【', '】', '《', '》', '〈', '〉',
+];
 
 /// Trim input, cut it at a separator, and truncate it by character count.
 pub fn clean_input(text: &str) -> String {
@@ -184,6 +187,16 @@ impl LookupEngine {
     }
 
     pub fn run<D: Dictionary + ?Sized>(&self, dict: &D, text: &str) -> Result<Vec<Hit>> {
+        self.run_for(dict, text, false)
+    }
+
+    /// Runs a lookup. Chinese text matches only plain prefixes.
+    pub fn run_for<D: Dictionary + ?Sized>(
+        &self,
+        dict: &D,
+        text: &str,
+        chinese: bool,
+    ) -> Result<Vec<Hit>> {
         let cleaned = clean_input(text);
         if cleaned.is_empty() {
             return Ok(Vec::new());
@@ -197,9 +210,11 @@ impl LookupEngine {
             let prefix: String = chars[..prefix_len].iter().collect();
 
             // This call also adds the plain form.
-            let forms: Vec<Form> = self.deconjugator.deconjugate(&prefix)
-                .into_iter()
-                .collect();
+            let forms: Vec<Form> = if chinese {
+                vec![Form::seed(&prefix)]
+            } else {
+                self.deconjugator.deconjugate(&prefix).into_iter().collect()
+            };
 
             for form in &forms {
                 // A chain that ends on a stem is not a word.
@@ -249,7 +264,12 @@ impl LookupEngine {
                 }
             }
 
-            for (variant, edits) in small_kana_variants(&chars[..prefix_len]) {
+            let variants = if chinese {
+                Vec::new()
+            } else {
+                small_kana_variants(&chars[..prefix_len])
+            };
+            for (variant, edits) in variants {
                 for row in dict.terms_for(&variant)? {
                     let key: GroupKey =
                         (row.written.clone(), row.reading.clone(), row.entry_id);
@@ -625,5 +645,18 @@ mod tests {
         e.add_entry(2, 1, &glossary("today", ""));
         let hits = engine().run(&e, "きよう").unwrap();
         assert_eq!(hits[0].written.as_deref(), Some("器用"), "got {hits:?}");
+    }
+
+    #[test]
+    fn chinese_text_matches_whole_words_up_to_chinese_punctuation() {
+        let mut d = FakeDictionary::new();
+        d.add_term("中国", Some("中国"), Some("zhōngguó"), "", None, 1, 1);
+        d.add_entry(1, 1, &glossary("China", ""));
+        d.add_term("中国人", Some("中国人"), Some("zhōngguórén"), "", None, 2, 1);
+        d.add_entry(2, 1, &glossary("Chinese person", ""));
+        let hits = engine().run_for(&d, "中国，人", true).unwrap();
+        assert_eq!(vec![2], hits.iter().map(|h| h.match_len).collect::<Vec<_>>());
+        let hits = engine().run_for(&d, "中国人民", true).unwrap();
+        assert_eq!(vec![3, 2], hits.iter().map(|h| h.match_len).collect::<Vec<_>>());
     }
 }

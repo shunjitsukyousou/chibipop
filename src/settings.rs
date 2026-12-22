@@ -317,7 +317,7 @@ impl SettingsForm {
                 );
             }
         }
-        if self.cfg.ocr.engine != "builtin"
+        if !matches!(self.cfg.ocr.engine.as_str(), "builtin" | crate::text::lens::ENGINE)
             && !self.cfg.plugins.enabled.iter().any(|p| p == &self.cfg.ocr.engine)
         {
             warnings.push(format!(
@@ -1133,6 +1133,15 @@ fn merge_shared_form(
             catalog.application.background_on_close = value;
         }
     }
+    if form.cfg.application.only_in_apps != form.baseline_cfg.application.only_in_apps {
+        catalog.application.only_in_apps = form.cfg.application.only_in_apps;
+    }
+    if form.cfg.application.browser_ocr != form.baseline_cfg.application.browser_ocr {
+        catalog.application.browser_ocr = form.cfg.application.browser_ocr;
+    }
+    if form.cfg.application.apps != form.baseline_cfg.application.apps {
+        catalog.application.apps = form.cfg.application.apps.clone();
+    }
     if form.frequency != baseline_frequency {
         let before = role_list(baseline_frequency, &[]);
         let desired = role_list(&form.frequency, &form.unreadable);
@@ -1160,6 +1169,15 @@ fn merge_shared_catalog(
     }
     if before.application.background_on_close != edited.application.background_on_close {
         latest.application.background_on_close = edited.application.background_on_close;
+    }
+    if before.application.only_in_apps != edited.application.only_in_apps {
+        latest.application.only_in_apps = edited.application.only_in_apps;
+    }
+    if before.application.browser_ocr != edited.application.browser_ocr {
+        latest.application.browser_ocr = edited.application.browser_ocr;
+    }
+    if before.application.apps != edited.application.apps {
+        latest.application.apps = edited.application.apps.clone();
     }
     if before.plugins.enabled != edited.plugins.enabled {
         latest.plugins.enabled = edited.plugins.enabled.clone();
