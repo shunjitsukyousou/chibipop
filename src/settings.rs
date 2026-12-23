@@ -57,6 +57,8 @@ pub struct SettingsForm {
     /// The language whose terms list this form edits. `cfg.ocr.language` can
     /// change in the window; the rows still belong to this language.
     pub dict_list_language: String,
+    /// The side that the user chose to list. `None` follows the text language.
+    list_chinese: Option<bool>,
     pub freq_changed: bool,
     pub staged_adds: Vec<StagedAdd>,
     pub staged_removes: Vec<String>,
@@ -178,7 +180,7 @@ fn staged_dictionary_state(form: &SettingsForm, name: &str) -> StagedDictionaryS
         if profile.id == form.profile_id {
             profile_state.pitch = row_position(&form.pitch, name);
             if is_scoped(form) {
-                let language = &form.cfg.ocr.language;
+                let language = &form.dict_list_language;
                 profile_state.languages.remove(language);
                 if let Some(prior) = row_position(&form.terms, name).filter(|prior| prior.enabled) {
                     profile_state.languages.insert(language.clone(), prior.index);
@@ -507,6 +509,37 @@ impl SettingsForm {
         self.load_profile(id, Some(dicts))
     }
 
+    /// Lists the Japanese or the Chinese terms Dictionaries of this profile.
+    ///
+    /// Each language gets its own list first. `known` tells the language of
+    /// each installed Dictionary. A staged import stays in the visible list.
+    pub fn show_language_list(
+        &mut self,
+        chinese: bool,
+        known: &BTreeMap<String, Option<bool>>,
+    ) -> Result<()> {
+        self.save_current()?;
+        let shown = crate::config::is_chinese(&self.dict_list_language);
+        let mut known = known.clone();
+        for add in &self.staged_adds {
+            known.entry(add.name.clone()).or_insert(Some(shown));
+        }
+        let mut settings = self.catalog.resolve(&self.profile_id)?;
+        let before = settings.dictionaries.per_language.len();
+        settings.split_languages(&known);
+        if settings.dictionaries.per_language.len() != before {
+            self.catalog.update_profile(&self.profile_id, &settings)?;
+        }
+        self.list_chinese = Some(chinese);
+        let id = self.profile_id.clone();
+        self.load_profile(&id, None)
+    }
+
+    /// Keeps the list choice of a form that this form replaces.
+    pub fn keep_language_list(&mut self, old: &SettingsForm) {
+        self.list_chinese = old.list_chinese;
+    }
+
     /// Creates and selects a full default profile or a derived profile.
     pub fn create_profile(
         &mut self,
@@ -656,7 +689,12 @@ impl SettingsForm {
     fn load_profile(&mut self, id: &str, dicts: Option<&[DictInfo]>) -> Result<()> {
         let cfg = self.catalog.resolved(Some(id))?;
         let settings = self.catalog.resolve(id)?;
-        let (mut terms, frequency, pitch) = rows_for_profile(&cfg, dicts.unwrap_or(&self.dicts));
+        let language = self.list_chinese
+            .map(|chinese| settings.dictionaries.list_language(&cfg.ocr.language, chinese))
+            .filter(|tag| cfg.dictionaries.per_language.contains_key(tag))
+            .unwrap_or_else(|| cfg.ocr.language.clone());
+        let (mut terms, frequency, pitch) =
+            rows_for_profile(&cfg, &language, dicts.unwrap_or(&self.dicts));
         if let Some(library) = &self.library {
             apply_library_rows(&mut terms, Role::Terms, library);
             let mut frequency = frequency;
@@ -681,7 +719,7 @@ impl SettingsForm {
                 };
                 if !rows.iter().any(|row| row.name == add.name) {
                     let enabled = enabled && (role != Role::Terms
-                        || !cfg.dictionaries.per_language.contains_key(&cfg.ocr.language));
+                        || !cfg.dictionaries.per_language.contains_key(&language));
                     rows.push(DictRow { name: add.name.clone(), enabled });
                 }
             }
@@ -697,7 +735,7 @@ impl SettingsForm {
         for rows in [&mut self.terms, &mut self.frequency, &mut self.pitch] {
             rows.retain(|row| !self.staged_removes.contains(&row.name));
         }
-        self.dict_list_language = self.cfg.ocr.language.clone();
+        self.dict_list_language = language;
         self.field_map = Some(self.cfg.anki.field_map.clone());
         self.baseline_cfg = self.cfg.clone();
         self.baseline_profile = settings;
@@ -726,14 +764,12 @@ pub fn shown_name(source: &Path) -> Option<String> {
     source.file_name().map(|n| n.to_string_lossy().into_owned())
 }
 
-/// Returns whether this window's terms list belongs to its OCR language.
+/// Returns whether this window's terms rows are the list of one language.
 ///
-/// The code rewrites a per-language list only when the visible rows belong to
-/// that language and the language already has a list. Without this check,
-/// Apply can assign one language's arrangement to another language's tag.
+/// The rows belong to `dict_list_language`, also after `cfg.ocr.language`
+/// changes. Apply writes them only to the list of that language.
 pub fn is_scoped(form: &SettingsForm) -> bool {
-    form.dict_list_language == form.cfg.ocr.language
-        && form.cfg.dictionaries.per_language.contains_key(&form.cfg.ocr.language)
+    form.cfg.dictionaries.per_language.contains_key(&form.dict_list_language)
 }
 
 /// Merges installed Dictionary roles into the form's lists.
@@ -827,7 +863,11 @@ fn rows_for(cfg: &ResolvedConfig, role: Role) -> Vec<DictRow> {
         .collect()
 }
 
-fn rows_for_profile(cfg: &ResolvedConfig, dicts: &[DictInfo]) -> (Vec<DictRow>, Vec<DictRow>, Vec<DictRow>) {
+fn rows_for_profile(
+    cfg: &ResolvedConfig,
+    language: &str,
+    dicts: &[DictInfo],
+) -> (Vec<DictRow>, Vec<DictRow>, Vec<DictRow>) {
     let mut terms = rows_for(cfg, Role::Terms);
     let frequency = rows_for(cfg, Role::Frequency);
     let pitch = rows_for(cfg, Role::Pitch);
@@ -839,7 +879,7 @@ fn rows_for_profile(cfg: &ResolvedConfig, dicts: &[DictInfo]) -> (Vec<DictRow>, 
             terms.push(DictRow { name: dict.name.clone(), enabled: false });
         }
     }
-    if let Some(scope) = cfg.dictionaries.language_scope(&cfg.ocr.language) {
+    if let Some(scope) = cfg.dictionaries.language_scope(language) {
         let mut scoped: Vec<DictRow> =
             scope.into_iter().map(|name| DictRow { name, enabled: true }).collect();
         for row in terms {
@@ -888,7 +928,7 @@ pub fn from_config(cfg: &Config, dicts: &[DictInfo]) -> SettingsForm {
         .expect("the saved default profile must resolve");
     let settings = catalog.resolve(&profile_id)
         .expect("the saved default profile must resolve");
-    let (terms, frequency, pitch) = rows_for_profile(&resolved, dicts);
+    let (terms, frequency, pitch) = rows_for_profile(&resolved, &resolved.ocr.language, dicts);
     SettingsForm {
         cfg: resolved.clone(),
         catalog: catalog.clone(),
@@ -905,6 +945,7 @@ pub fn from_config(cfg: &Config, dicts: &[DictInfo]) -> SettingsForm {
         frequency,
         pitch,
         dict_list_language: resolved.ocr.language.clone(),
+        list_chinese: None,
         freq_changed: false,
         staged_adds: Vec::new(),
         staged_add_profiles: BTreeMap::new(),
@@ -972,7 +1013,7 @@ fn profile_settings_from_form(
     if form.terms != form.baseline_terms {
         if is_scoped(form) {
             if let Some(names) = scoped_entry(&form.terms, &form.unreadable) {
-                settings.dictionaries.per_language.insert(form.cfg.ocr.language.clone(), names);
+                settings.dictionaries.per_language.insert(form.dict_list_language.clone(), names);
             }
         } else {
             settings.dictionaries.terms = role_list(&form.terms, &form.unreadable);
@@ -1903,6 +1944,29 @@ mod tests {
         ];
         let out = apply_resolved(&form, &cfg);
         assert_eq!(vec!["大辞林　第四版".to_string()], out.dictionaries.per_language["ja"]);
+    }
+
+    #[test]
+    fn japanese_and_chinese_terms_have_separate_lists() {
+        let mut cfg = ResolvedConfig::default();
+        cfg.dictionaries.terms = vec!["Jitendex".into(), "CC-CEDICT".into()];
+        let known = BTreeMap::from([
+            ("Jitendex".to_string(), Some(false)), ("CC-CEDICT".to_string(), Some(true)),
+        ]);
+        let on = |form: &SettingsForm| -> Vec<String> {
+            form.terms.iter().filter(|row| row.enabled).map(|row| row.name.clone()).collect()
+        };
+        let mut form = from_resolved(&cfg, &[]);
+        form.show_language_list(true, &known).unwrap();
+        assert_eq!(vec!["CC-CEDICT"], on(&form));
+        form.stage_add(&fixture("terms.zip")).unwrap();
+        form.show_language_list(false, &known).unwrap();
+        assert_eq!(vec!["Jitendex"], on(&form));
+
+        let out = apply_resolved(&form, &cfg);
+        assert_eq!("ja", out.ocr.language);
+        assert_eq!(vec!["Jitendex"], out.dictionaries.per_language["ja"]);
+        assert_eq!(vec!["CC-CEDICT", "FixtureTerms"], out.dictionaries.per_language["zh-Hans-CN"]);
     }
 
     // ---- library changes ----

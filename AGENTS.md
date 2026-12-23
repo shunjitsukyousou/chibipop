@@ -145,6 +145,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
   pixels at the bin seam.
 - Pin every dependency in `[workspace.dependencies]`. One pin serves the tree.
 - Use the lookup anchor for full-display screenshots.
+- Pass the text language to each user lookup with `LookupEngine::run_for`. Chinese text must
+  not use the Japanese rules.
 - Run the gate of the changed platform. Run the OCR gate when the OCR engine
   changes.
 - Do not bloat the test count. Add a test only for a real user flow or a

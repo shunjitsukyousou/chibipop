@@ -10,6 +10,7 @@ use chibipop::library::{Library, Pending, Role, Roles};
 use chibipop::present::DictInfo;
 use chibipop::settings::{self, SettingsForm};
 use rusqlite::Connection;
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -23,6 +24,16 @@ pub fn load_dict_infos(db_path: &Path) -> Vec<DictInfo> {
     }
     SqliteDictionary::open(db_path)
         .and_then(|dict| dict.dicts())
+        .unwrap_or_default()
+}
+
+/// Reads whether each installed terms Dictionary is Chinese.
+pub fn load_languages(db_path: &Path) -> BTreeMap<String, Option<bool>> {
+    if !db_path.is_file() {
+        return BTreeMap::new();
+    }
+    SqliteDictionary::open(db_path)
+        .and_then(|dict| dict.chinese_dictionaries())
         .unwrap_or_default()
 }
 

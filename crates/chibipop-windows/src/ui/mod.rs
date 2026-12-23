@@ -14,6 +14,20 @@ pub mod static_overlay;
 pub mod tray;
 pub mod window;
 
+/// Replaces the default Japanese font for Chinese text.
+fn font_for<'a>(font: &'a str, language: &str) -> &'a str {
+    let default = chibipop::config::Platform::Windows.default_font();
+    if !chibipop::config::is_chinese(language) || !font.eq_ignore_ascii_case(default) {
+        return font;
+    }
+    let tag = language.to_ascii_lowercase();
+    if ["hant", "tw", "hk", "mo"].iter().any(|part| tag.split('-').any(|p| p == *part)) {
+        "Microsoft JhengHei UI"
+    } else {
+        "Microsoft YaHei UI"
+    }
+}
+
 // `theme` and the popup `layout` are core vocabulary
 // (ARCHITECTURE.md#workspace-and-seams). Re-export them so these modules
 // keep the `crate::ui::…` paths after the workspace split.

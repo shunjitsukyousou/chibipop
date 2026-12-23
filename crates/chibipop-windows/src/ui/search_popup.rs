@@ -61,7 +61,7 @@ pub(super) enum Action { Lookup(String), ExpandEntry(usize), Back }
 
 fn base_theme(config: &ResolvedConfig) -> Theme {
     let mut theme = if config.popup.theme == "light" { Theme::light() } else { Theme::dark() };
-    theme.font_name.clone_from(&config.popup.font);
+    theme.font_name = super::font_for(&config.popup.font, &config.ocr.language).to_string();
     theme
 }
 
@@ -131,7 +131,8 @@ impl SearchPopup {
                 anyhow::bail!("installing search popup input handler");
             }
         }
-        let renderer = Renderer::new(window.hwnd(), database)?;
+        let mut renderer = Renderer::new(window.hwnd(), database)?;
+        renderer.set_language(&config.ocr.language);
         let theme = theme(config);
         // SAFETY: The window belongs to this UI thread; opacity uses the theme's bounded alpha.
         unsafe { SetLayeredWindowAttributes(window.hwnd(), COLORREF(0),

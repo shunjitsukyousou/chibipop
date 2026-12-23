@@ -441,6 +441,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::download_recommended_dictionaries,
             commands::dictionary_stage_add,
             commands::dictionary_stage_remove,
+            commands::dictionary_show_language,
             commands::repair_dictionary_db,
             commands::hard_reset_dictionaries,
             commands::anki_test_and_refresh,

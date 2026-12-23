@@ -240,6 +240,7 @@ export interface ProfileSummaryDto {
 export interface DictionaryItemDto {
   name: string;
   enabled: boolean;
+  hidden: boolean;
 }
 
 export interface StagedAddDto {
@@ -291,6 +292,7 @@ export interface SettingsStateDto {
   staged_adds: StagedAddDto[];
   staged_removes: string[];
   recommended: RecommendedDto[];
+  chinese_list: boolean;
   unreadable: string[];
   library_empty: boolean;
   db_exists: boolean;

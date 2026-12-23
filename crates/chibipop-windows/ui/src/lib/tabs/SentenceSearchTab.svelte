@@ -5,6 +5,7 @@
 
   interface Props {
     themeName: string;
+    language: string;
     customCss?: string;
     customHtml?: string;
     customJs?: string;
@@ -15,6 +16,7 @@
 
   let {
     themeName,
+    language,
     customCss = '',
     customHtml = '',
     customJs = '',
@@ -193,6 +195,7 @@
           <PopupCardView
             {card}
             {themeName}
+            {language}
             {customCss}
             {customHtml}
             {customJs}

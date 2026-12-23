@@ -155,6 +155,9 @@ pub struct PopupShowPayload {
     pub selection: Option<PopupSelectionDto>,
     pub theme_name: String,
     pub font_name: String,
+    /// The text language selects the glyph shapes.
+    #[serde(default)]
+    pub language: String,
     pub theme_css_vars: HashMap<String, String>,
 }
 
@@ -633,6 +636,7 @@ pub fn build_popup_show_payload(
         selection: build_popup_selection_dto(presentation, selections, roles),
         theme_name: cfg.popup.theme.clone(),
         font_name: theme.font_name.clone(),
+        language: cfg.ocr.language.clone(),
         theme_css_vars: theme_to_css_vars(theme),
     }
 }

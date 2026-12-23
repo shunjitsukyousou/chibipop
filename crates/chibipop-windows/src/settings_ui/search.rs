@@ -1,9 +1,10 @@
 //! Dictionary and sentence search for the settings window.
 
-use chibipop::config::ResolvedConfig;
+use chibipop::config::{is_chinese, ResolvedConfig};
 use chibipop::dict::gloss::{render_html, RoleFilter, Selection};
 use chibipop::dict::pitch::{marked_morae, Position};
 use chibipop::lookup::deconj::Deconjugator;
+use chibipop::lookup::enabled::EnabledDictionary;
 use chibipop::lookup::engine::LookupEngine;
 use chibipop::lookup::model::Dictionary;
 use chibipop::lookup::rules::load_rules;
@@ -188,9 +189,13 @@ pub fn search_dictionary(
     let dictionary = SqliteDictionary::open(dict_path).map_err(|e| format!("{e:#}"))?;
     let rules = load_rules(None).map_err(|e| format!("{e:#}"))?;
     let engine = LookupEngine::new(Deconjugator::new(rules));
-    let hits = engine.run(&dictionary, trimmed).map_err(|e| format!("{e:#}"))?;
     let all_dicts = dictionary.dicts().map_err(|e| format!("{e:#}"))?;
-    let presentation = present::build(&hits, &all_dicts, &cfg.present_config(), &dictionary);
+    let present_cfg = cfg.present_config();
+    let enabled = EnabledDictionary::new(&dictionary, &all_dicts, &present_cfg);
+    let hits = engine
+        .run_for(&enabled, trimmed, is_chinese(&cfg.ocr.language))
+        .map_err(|e| format!("{e:#}"))?;
+    let presentation = present::build(&hits, &all_dicts, &present_cfg, &dictionary);
     let cards = presentation.all_cards.iter().map(card_to_dto).collect();
     Ok(SearchResultDto {
         query,
@@ -230,6 +235,8 @@ pub fn search_sentence(
     let engine = LookupEngine::new(Deconjugator::new(rules));
     let all_dicts = dictionary.dicts().map_err(|e| format!("{e:#}"))?;
     let present_cfg = cfg.present_config();
+    let enabled = EnabledDictionary::new(&dictionary, &all_dicts, &present_cfg);
+    let chinese = is_chinese(&cfg.ocr.language);
 
     let mut tokens = Vec::new();
     let mut token_cards: Vec<Vec<SearchCardDto>> = Vec::new();
@@ -254,7 +261,7 @@ pub fn search_sentence(
             continue;
         }
 
-        let hits = engine.run(&dictionary, rest).map_err(|e| format!("{e:#}"))?;
+        let hits = engine.run_for(&enabled, rest, chinese).map_err(|e| format!("{e:#}"))?;
         let presentation = present::build(&hits, &all_dicts, &present_cfg, &dictionary);
         if let Some(top) = presentation.top.as_ref().or_else(|| presentation.all_cards.first()) {
             let match_chars = top.match_len.max(1);

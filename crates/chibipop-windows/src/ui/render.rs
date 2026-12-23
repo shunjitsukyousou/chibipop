@@ -72,13 +72,15 @@ pub struct Text {
     dwrite: IDWriteFactory,
     /// This field stores the formats for reuse.
     formats: RefCell<FormatCache>,
+    /// The locale selects the glyph shapes of shared characters.
+    locale: HSTRING,
 }
 
 impl Text {
     pub fn new() -> Result<Text> {
         let dwrite: IDWriteFactory = unsafe { DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED) }
             .context("DWriteCreateFactory")?;
-        Ok(Text { dwrite, formats: RefCell::default() })
+        Ok(Text { dwrite, formats: RefCell::default(), locale: HSTRING::from("ja-JP") })
     }
 
     /// Gets or creates the text format for a font, size, weight, and style.
@@ -108,7 +110,7 @@ impl Text {
                 style,
                 DWRITE_FONT_STRETCH_NORMAL,
                 size,
-                w!("ja-JP"),
+                &self.locale,
             )
         }?;
 
@@ -497,6 +499,13 @@ impl Renderer {
     /// The painter opens its own read-only connection to `db` because the worker owns the
     /// dictionary on another thread.
     /// A `rusqlite::Connection` is not `Sync`.
+    /// Uses the glyph shapes of a text language. Call it before the first paint.
+    pub fn set_language(&mut self, language: &str) {
+        if chibipop::config::is_chinese(language) {
+            self.text.locale = HSTRING::from(language);
+        }
+    }
+
     pub fn new(hwnd: HWND, db: &std::path::Path) -> Result<Renderer> {
         let d2d_factory: ID2D1Factory =
             unsafe { D2D1CreateFactory(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import LanguageToggle from '../components/LanguageToggle.svelte';
   import RecommendedDictionaries from '../components/RecommendedDictionaries.svelte';
   import type {
     DictionaryItemDto,
@@ -27,6 +28,8 @@
     onPitchChange: (next: DictionaryItemDto[]) => void;
     onRankingChange: (next: RankingStrategy) => void;
     recommended: RecommendedDto[];
+    chineseList: boolean;
+    onLanguageChange: (chinese: boolean) => void;
     recommendedProgress: Record<string, RecommendedProgressEvent>;
     downloadingRecommended: boolean;
     onDownloadRecommended: () => void;
@@ -55,6 +58,8 @@
     onPitchChange,
     onRankingChange,
     recommended,
+    chineseList,
+    onLanguageChange,
     recommendedProgress,
     downloadingRecommended,
     onDownloadRecommended,
@@ -65,6 +70,11 @@
   }: Props = $props();
 
   let confirmHardResetOpen = $state(false);
+  let shownTerms = $derived(terms.filter((item) => !item.hidden));
+
+  function setShownTerms(next: DictionaryItemDto[]) {
+    onTermsChange([...next, ...terms.filter((item) => item.hidden)]);
+  }
 
   function moveItem(
     list: DictionaryItemDto[],
@@ -160,8 +170,11 @@
     </div>
   </div>
 
+  <LanguageToggle chinese={chineseList} {busy} onChange={onLanguageChange} />
+
   <RecommendedDictionaries
     {recommended}
+    chinese={chineseList}
     progress={recommendedProgress}
     downloading={downloadingRecommended}
     {busy}
@@ -178,21 +191,21 @@
       </tr>
     </thead>
     <tbody>
-      {#if terms.length === 0}
+      {#if shownTerms.length === 0}
         <tr>
           <td colspan="4" style="color:var(--text-muted);text-align:center;padding:12px;">
-            No definition dictionaries installed.
+            No {chineseList ? 'Chinese' : 'Japanese'} definition dictionaries installed.
           </td>
         </tr>
       {:else}
-        {#each terms as item, i (item.name)}
+        {#each shownTerms as item, i (item.name)}
           <tr>
             <td>
               <label class="toggle-switch">
                 <input
                   type="checkbox"
                   checked={item.enabled}
-                  onchange={(e) => toggleItem(terms, i, (e.currentTarget as HTMLInputElement).checked, onTermsChange)}
+                  onchange={(e) => toggleItem(shownTerms, i, (e.currentTarget as HTMLInputElement).checked, setShownTerms)}
                 />
                 <span class="toggle-slider"></span>
               </label>
@@ -201,8 +214,8 @@
             <td><span class="dict-kind-pill">Term</span></td>
             <td>
               <div class="dictionary-actions">
-                <button type="button" aria-label={`Move ${item.name} up`} disabled={i === 0} onclick={() => moveItem(terms, i, -1, onTermsChange)}>↑</button>
-                <button type="button" aria-label={`Move ${item.name} down`} disabled={i === terms.length - 1} onclick={() => moveItem(terms, i, 1, onTermsChange)}>↓</button>
+                <button type="button" aria-label={`Move ${item.name} up`} disabled={i === 0} onclick={() => moveItem(shownTerms, i, -1, setShownTerms)}>↑</button>
+                <button type="button" aria-label={`Move ${item.name} down`} disabled={i === shownTerms.length - 1} onclick={() => moveItem(shownTerms, i, 1, setShownTerms)}>↓</button>
                 <button type="button" class="danger" disabled={busy} onclick={() => onRemoveDictionary(item.name)}>Remove</button>
               </div>
             </td>

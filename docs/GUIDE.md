@@ -45,8 +45,8 @@ Get a dictionary before you start chibipop.
 Each dictionary is a `.zip` file in **Yomitan format**. chibipop reads
 these files directly. You do not need to install Yomitan.
 
-**Recommended dictionaries (Windows).** chibipop can download these five
-Japanese dictionaries for you. Click **Download all** in **Quick Setup** or
+**Recommended dictionaries (Windows).** chibipop can download these
+dictionaries for you. Click **Download all** in **Quick Setup** or
 on the **Dictionaries** tab.
 
 | Dictionary | Contents |
@@ -56,10 +56,14 @@ on the **Dictionaries** tab.
 | [Bee's Ultimate Kanji Dictionary](https://github.com/bee-san/bees-ultimate-kanji-dictionary) | single kanji |
 | [Jiten Frequency Dictionary](https://jiten.moe/frequency-dictionaries) | word frequency |
 | [Bee's Ultimate Grammar Dictionary](https://github.com/bee-san/bees-ultimate-grammar-dictionary) | grammar points |
+| [CC-CEDICT for Yomitan](https://github.com/MarvNC/cc-cedict-yomitan) | Chinese to English words |
+
+The list shows the dictionaries of one language. To get CC-CEDICT, click
+**Chinese** above the list first.
 
 Each file comes from its publisher, not from chibipop. Each dictionary has
-its own license. The download needs about 100 MB, and the finished database
-needs about 900 MB. See
+its own license. The Japanese download needs about 100 MB, and its finished
+database needs about 900 MB. See
 [Managing your dictionaries](#6-managing-your-dictionaries).
 
 **Your own choice.** You can also choose a definition dictionary from this table.
@@ -276,7 +280,11 @@ The fixed socket verbs remain supported. See the
   **Maximum nested popup depth** defaults to `3` (`0` uses in-place drill-down
   with `Back`). **Keep popup open on Hold release while hovered** appears only
   when you configure a Hold lookup shortcut.
-- **Dictionaries for each language** — Windows and Linux can store a list in
+- **Dictionaries for each language** — On Windows, **Japanese** and **Chinese**
+  above the word definitions show the list of each language. This choice does
+  not change the text language. The first use gives each language its own list.
+  A new dictionary goes to the list that you see. Frequency and pitch lists
+  stay shared. Windows and Linux can store a list in
   the selected profile under
   `[profiles.settings.dictionaries.per_language]`.
   A Derived profile can override the complete language map.
@@ -367,8 +375,11 @@ tray menu. The switch changes the text language of the default profile.
 
 The first switch gives each language its own dictionary list. chibipop reads
 the language of a dictionary from its readings. It puts a dictionary with an
-unclear language in both lists. After that, the **Dictionaries** tab edits the
-list of the current language.
+unclear language in both lists. After that, **Japanese** and **Chinese** on the
+**Dictionaries** tab select the list to edit.
+
+For Chinese text, the popup uses Chinese character shapes. If you selected
+your own popup font, chibipop uses that font first.
 
 ### Other ways to search
 
