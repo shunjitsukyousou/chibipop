@@ -128,7 +128,7 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
 
 - Write commit messages with Conventional Commits. Use a scope when a scope
   helps: `fix(ocr):`.
-- Push work branches to `stellarie/chibipop`. Open pull requests within that
+- Push work branches to `shunjitsukyousou/chibipop`. Open pull requests within that
   repository.
 - Record the rationale for a decision in the pull request description. This
   repository has no directory for architecture decision records. Never create
