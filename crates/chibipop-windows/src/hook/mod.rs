@@ -97,6 +97,11 @@ pub struct HookStatus {
     pub files_ready: bool,
 }
 
+/// The folder beside the program that holds downloaded LunaHook files.
+pub fn own_folder() -> PathBuf {
+    crate::paths::beside_exe("lunahook")
+}
+
 /// Finds the LunaHook files in the chosen folder or beside the program.
 pub fn find_files(folder: &str) -> Option<PathBuf> {
     let chosen = Path::new(folder);
@@ -104,7 +109,7 @@ pub fn find_files(folder: &str) -> Option<PathBuf> {
     if !folder.is_empty() {
         places.extend([chosen.to_path_buf(), chosen.join("files/LunaHook"), chosen.join("LunaHook")]);
     }
-    places.push(crate::paths::beside_exe("lunahook"));
+    places.push(own_folder());
     places.into_iter().find(|place| FILES.iter().all(|file| place.join(file).is_file()))
 }
 

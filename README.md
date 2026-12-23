@@ -136,6 +136,7 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
 - On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.
+- On Windows, **Download and set up** on the **Game Text** page downloads LunaTranslator from GitHub. It starts only when you click it.
 
 > GNOME cannot show the popup yet. chibipop does not support X11.
 

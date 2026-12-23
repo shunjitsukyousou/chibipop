@@ -17,7 +17,7 @@ use chibipop::update;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{mpsc, Mutex};
+use std::sync::{mpsc, Mutex, TryLockError};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -2124,6 +2124,43 @@ pub fn hook_status(state: State<'_, AppState>) -> Option<crate::hook::HookStatus
 #[tauri::command(rename_all = "snake_case")]
 pub fn open_hook_download() {
     crate::app::open_url("https://github.com/HIllya51/LunaTranslator/releases");
+}
+
+/// Downloads the LunaHook files and puts them beside the program.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn install_hook_files(app: AppHandle, state: State<'_, AppState>) -> Result<(), String> {
+    static RUNNING: Mutex<()> = Mutex::new(());
+    let _running = match RUNNING.try_lock() {
+        Ok(guard) => guard,
+        Err(TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
+        Err(TryLockError::WouldBlock) => return Err("The download already runs.".into()),
+    };
+    let emit = |phase, received, total, error| {
+        let _ = app.emit(
+            "settings://hook-download-progress",
+            RecommendedProgressEvent { id: "lunahook".into(), phase, received, total, error },
+        );
+    };
+    emit("downloading", 0, None, None);
+    let dest = crate::hook::own_folder();
+    let work = std::env::temp_dir().join("chibipop-lunahook");
+    let result = chibipop::hook::files::install(&recommended::agent(), &work, &dest, |received, total| {
+        emit("downloading", received, total, None);
+    })
+    .map_err(|e| format!("{e:#}"))
+    .and_then(|()| match crate::hook::find_files("") {
+        Some(_) => Ok(()),
+        None => Err(format!(
+            "The files are missing after the download. An antivirus program can remove them. Allow {}",
+            dest.display()
+        )),
+    })
+    .and_then(|()| send_hook(&state, &ClientToDaemon::SetHookFolder { folder: String::new() }));
+    match &result {
+        Ok(()) => emit("downloaded", 0, None, None),
+        Err(error) => emit("failed", 0, None, Some(error.clone())),
+    }
+    result
 }
 
 /// One request from the Game Text page.

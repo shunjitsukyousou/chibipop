@@ -294,10 +294,14 @@ chibipop can take the text from a Windows game itself, so a lookup has no OCR
 mistakes. It uses LunaHook, a part of LunaTranslator. chibipop does not
 include these files.
 
-1. Download LunaTranslator from its [release page](https://github.com/HIllya51/LunaTranslator/releases) and unzip it.
-2. Open **Settings > Game Text** and click **Choose LunaTranslator folder**.
-3. Start the game. Pick it in **Hook a game** and click **Hook**.
-4. Go back to the game and advance the dialogue a few lines.
+1. Open **Settings > Game Text** and click **Download and set up**. You do this one time.
+2. Start the game. Pick it in **Hook a game** and click **Hook**.
+3. Go back to the game and advance the dialogue a few lines.
+
+The download is LunaTranslator from its [release page](https://github.com/HIllya51/LunaTranslator/releases),
+about 67 MB. chibipop checks it, keeps only the LunaHook files in the `lunahook` folder beside
+`chibipop.exe`, and deletes the rest. If you already have LunaTranslator, click
+**Choose LunaTranslator folder** instead.
 
 chibipop compares the text in the game with the screen and picks the right
 one. A tray message tells you when it reads the game. It hooks the same game
@@ -316,7 +320,7 @@ again each time you play. You still point at a word to look it up.
   reads a box that you draw and loads nothing into the game.
 - **Forget** stops the hook for that game.
 
-A **Hook this game** shortcut does step 3 for the focused game.
+A **Hook this game** shortcut does step 2 for the focused game.
 
 ### Use the text window
 

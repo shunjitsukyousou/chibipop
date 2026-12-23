@@ -475,6 +475,7 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::hook_status,
             commands::hook_action,
             commands::open_hook_download,
+            commands::install_hook_files,
             commands::pick_hook_folder,
             text_window::text_page,
             text_window::text_action,

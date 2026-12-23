@@ -2447,6 +2447,9 @@ Use one 32-bit game and one 64-bit game.
 
 1. Open **Settings > Game Text** without LunaHook files. The page shows **Set up once**.
    Choose a wrong folder. An error shows. Choose the LunaTranslator folder. The setup card closes.
+   Repeat without the files. Disconnect the network and click **Download and set up**. An error and
+   **Open download page** show. Connect it and click again. The progress shows, also after a change of
+   tab. The setup card closes, and `lunahook` beside `chibipop.exe` holds the files.
 2. Hook the game and advance the dialogue. The page shows **Reading** and the current line.
 3. Hover a word that OCR misreads. The popup shows the correct word.
 4. Close and start the game. The hook returns, and no search starts.

@@ -59,6 +59,18 @@ export function openHookDownload(): Promise<void> {
   return invoke('open_hook_download');
 }
 
+export function installHookFiles(): Promise<void> {
+  return invoke('install_hook_files');
+}
+
+export function onHookDownload(
+  cb: (payload: RecommendedProgressEvent) => void,
+): Promise<UnlistenFn> {
+  return listen<RecommendedProgressEvent>('settings://hook-download-progress', (e) =>
+    cb(e.payload),
+  );
+}
+
 export function onHookStatus(cb: (status: HookStatus) => void): Promise<UnlistenFn> {
   return listen<HookStatus>('settings://hook-status', (e) => cb(e.payload));
 }
