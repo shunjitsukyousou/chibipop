@@ -373,6 +373,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   before it selects a stream. The configuration keeps the code and the low 16 bits of both contexts.
 - Windows `hook::host` runs `chibipop.exe hook-host` and loads `LunaHost64.dll` there. A fault in the
   library ends only that process. JSON lines on standard input and output connect it to the daemon.
+- `hook::files` downloads one pinned LunaTranslator release only after a click in Windows Settings.
+  It checks the SHA-256 digest of the archive, then writes only the LunaHook files to `lunahook` beside
+  the program. The pin also fixes the LunaHost interface that `hook::host` calls. chibipop ships none of
+  these files.
 - The daemon enters only a game that the user selected, and never a program of Windows.
 - The Worker still uses OCR to find the word under the pointer. `place_in_line` then finds that
   position in the hooked line. OCR text stays in use when the two do not agree.

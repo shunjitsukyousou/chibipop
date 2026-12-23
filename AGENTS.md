@@ -203,6 +203,9 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
     fails a check in `src/recommended.rs`. (`#dictionary-and-lookup`)
 17. Never call `Library::load` between `stage_into_library` and `Pending::commit`. It
     restores each removed archive. Read `Pending::library`. (`#dictionary-and-lookup`)
+18. Never download the LunaHook files without a user click. Never change the pinned URL in
+    `src/hook/files.rs` without its digest. First compare the new release with the function
+    types in `hook::host`. (`#text-from-games`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.

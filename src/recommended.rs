@@ -155,7 +155,8 @@ pub fn download(
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let part = dir.join(format!("{}.part", source.archive_name));
     let dest = dir.join(source.archive_name);
-    let result = fetch(agent, source, &part, &mut on_progress)
+    let accept = |url: &Uri| final_url_matches(source, url);
+    let result = fetch(agent, source.name, source.download_url, &part, accept, &mut on_progress)
         .and_then(|()| check_archive(source, &part))
         .and_then(|()| {
             std::fs::rename(&part, &dest)
@@ -167,18 +168,21 @@ pub fn download(
     result.map(|()| dest)
 }
 
-fn fetch(
+/// Stream `url` into `part` when `accept` allows the final URL.
+pub(crate) fn fetch(
     agent: &Agent,
-    source: &Source,
+    name: &str,
+    url: &str,
     part: &Path,
+    accept: impl Fn(&Uri) -> bool,
     on_progress: &mut dyn FnMut(u64, Option<u64>),
 ) -> Result<()> {
     let resp = agent
-        .get(source.download_url)
+        .get(url)
         .call()
-        .with_context(|| format!("downloading {}", source.name))?;
-    if !final_url_matches(source, resp.get_uri()) {
-        bail!("{} downloaded from an unexpected final URL", source.name);
+        .with_context(|| format!("downloading {name}"))?;
+    if !accept(resp.get_uri()) {
+        bail!("{name} downloaded from an unexpected final URL");
     }
     let mut body = resp.into_body();
     let total = body.content_length();
@@ -191,7 +195,7 @@ fn fetch(
     loop {
         let read = reader
             .read(&mut buffer)
-            .with_context(|| format!("downloading {}", source.name))?;
+            .with_context(|| format!("downloading {name}"))?;
         if read == 0 {
             break;
         }

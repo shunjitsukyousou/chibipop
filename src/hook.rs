@@ -4,6 +4,7 @@
 //! misread a character. This module finds the hook that shows the visible text
 //! and maps an OCR position into the hooked line.
 
+pub mod files;
 pub mod pe;
 pub mod reading;
 

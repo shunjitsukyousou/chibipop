@@ -3,19 +3,24 @@
   import {
     hookAction,
     hookStatus,
+    installHookFiles,
     listOpenApps,
+    onHookDownload,
     onHookStatus,
     openHookDownload,
     pickHookFolder,
   } from '../api';
   import { textAction } from '../text-api';
-  import type { HookAction, HookStatus, OpenAppDto } from '../types';
+  import type { HookAction, HookStatus, OpenAppDto, RecommendedProgressEvent } from '../types';
 
   let status = $state<HookStatus | null>(null);
   let openApps = $state<OpenAppDto[]>([]);
   let picked = $state('');
   let error = $state('');
   let showStreams = $state(false);
+  let download = $state<RecommendedProgressEvent | null>(null);
+
+  let downloading = $derived(download?.phase === 'downloading');
 
   let choices = $derived(openApps.filter((app) => app.path !== status?.game));
   let gameName = $derived(status?.game ? fileName(status.game) : '');
@@ -86,6 +91,25 @@
     }
   }
 
+  function megabytes(bytes: number): string {
+    return (bytes / 1_000_000).toFixed(1);
+  }
+
+  function downloadLabel(event: RecommendedProgressEvent): string {
+    if (event.total && event.received >= event.total) return 'Checking the files...';
+    return event.total
+      ? `Downloading ${megabytes(event.received)} of ${megabytes(event.total)} MB`
+      : 'Downloading...';
+  }
+
+  // The progress event reports a failure, also after a change of tab.
+  function installFiles() {
+    error = '';
+    installHookFiles().catch((e) => {
+      if (!download) error = String(e);
+    });
+  }
+
   const act = (action: HookAction) => run(() => hookAction(action));
 
   async function refresh() {
@@ -98,8 +122,10 @@
       .then((now) => (status ??= now))
       .catch(() => {});
     const stop = onHookStatus((now) => (status = now));
+    const stopDownload = onHookDownload((event) => (download = event));
     return () => {
       stop.then((off) => off());
+      stopDownload.then((off) => off());
     };
   });
 </script>
@@ -108,15 +134,26 @@
   <section class="section-card">
     <h2 class="section-title">Set up once</h2>
     <p class="setup">
-      Reading text straight from a game needs the LunaHook files from LunaTranslator. Download
-      LunaTranslator, unzip it, then choose its folder.
+      Reading text straight from a game needs the LunaHook files from LunaTranslator. chibipop can
+      download LunaTranslator from GitHub (67 MB) and keep only these files. If you already have
+      LunaTranslator, choose its folder.
     </p>
     <div class="actions">
-      <button type="button" onclick={() => run(openHookDownload)}>Open download page</button>
-      <button type="button" class="primary" onclick={() => run(pickHookFolder)}>
+      <button type="button" class="primary" disabled={downloading} onclick={installFiles}>
+        {downloading ? 'Downloading...' : 'Download and set up'}
+      </button>
+      <button type="button" disabled={downloading} onclick={() => run(pickHookFolder)}>
         Choose LunaTranslator folder
       </button>
+      {#if download?.phase === 'failed'}
+        <button type="button" onclick={() => run(openHookDownload)}>Open download page</button>
+      {/if}
     </div>
+    {#if download && downloading}
+      <p class="field-help" role="status">{downloadLabel(download)}</p>
+    {:else if download?.phase === 'failed'}
+      <div class="inline-note" role="alert">{download.error}</div>
+    {/if}
   </section>
 {/if}
 
