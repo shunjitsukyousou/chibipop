@@ -3,13 +3,14 @@
 
   interface Props {
     recommended: RecommendedDto[];
+    chinese: boolean;
     progress: Record<string, RecommendedProgressEvent>;
     downloading: boolean;
     busy: boolean;
     onDownload: () => void;
   }
 
-  let { recommended, progress, downloading, busy, onDownload }: Props = $props();
+  let { recommended, chinese, progress, downloading, busy, onDownload }: Props = $props();
 
   let missing = $derived(recommended.filter((item) => !item.installed));
 
@@ -44,7 +45,7 @@
       <div>
         <strong>Recommended dictionaries</strong>
         <p class="section-subtitle">
-          Japanese dictionaries, downloaded from their publishers. Installed ones are skipped.
+          {chinese ? 'Chinese' : 'Japanese'} dictionaries, downloaded from their publishers. Installed ones are skipped.
         </p>
       </div>
       <button type="button" class="primary" disabled={busy || downloading} onclick={onDownload}>

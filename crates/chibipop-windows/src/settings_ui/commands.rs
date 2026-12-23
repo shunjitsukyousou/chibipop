@@ -137,6 +137,9 @@ pub struct ProfileSummaryDto {
 pub struct DictRowDto {
     pub name: String,
     pub enabled: bool,
+    /// A disabled Dictionary of the other language.
+    #[serde(default)]
+    pub hidden: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -211,6 +214,8 @@ pub struct SettingsStateDto {
     pub staged_adds: Vec<StagedAddDto>,
     pub staged_removes: Vec<String>,
     pub recommended: Vec<RecommendedDto>,
+    /// The visible terms list is the Chinese one.
+    pub chinese_list: bool,
     pub unreadable: Vec<String>,
     pub library_empty: bool,
     pub db_exists: bool,
@@ -449,9 +454,21 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
 
     let to_rows = |rows: &[DictRow]| -> Vec<DictRowDto> {
         rows.iter()
-            .map(|r| DictRowDto { name: r.name.clone(), enabled: r.enabled })
+            .map(|r| DictRowDto { name: r.name.clone(), enabled: r.enabled, hidden: false })
             .collect()
     };
+    let chinese_list = config::is_chinese(&form.dict_list_language);
+    let languages = dictionary::load_languages(&state.dict_path);
+    let mut terms = to_rows(&form.terms);
+    for row in terms.iter_mut().filter(|row| !row.enabled) {
+        row.hidden = match languages.get(&row.name) {
+            Some(known) => known.is_some_and(|chinese| chinese != chinese_list),
+            None => form.is_staged_add(&row.name)
+                && form.cfg.dictionaries.per_language.iter().any(|(tag, names)| {
+                    config::is_chinese(tag) != chinese_list && names.contains(&row.name)
+                }),
+        };
+    }
     let staged_adds: Vec<StagedAddDto> = form
         .staged_adds
         .iter()
@@ -471,6 +488,7 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
     let installed = installed_recommended(state, form, library.as_ref());
     let recommended = recommended::SOURCES
         .iter()
+        .filter(|source| source.chinese == chinese_list)
         .map(|source| RecommendedDto {
             id: source.id.to_string(),
             name: source.name.to_string(),
@@ -487,7 +505,12 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
     let plugins = discover_plugins(&state.exe_dir, &form.cfg.plugins.enabled);
 
     let no_dictionaries = (form.library_empty && form.staged_adds.is_empty())
-        || (!form.library_empty && form.terms.iter().all(|r| !r.enabled));
+        || (!form.library_empty
+            && if form.dict_list_language == form.cfg.ocr.language {
+                form.terms.iter().all(|r| !r.enabled)
+            } else {
+                form.cfg.present_config().terms.is_empty()
+            });
     let ocr_language_unavailable = form.cfg.ocr.engine == "builtin"
         && inner
             .ocr_languages
@@ -507,12 +530,13 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
         profiles,
         cfg: form.cfg.clone(),
         binds: form.catalog.binds.clone(),
-        terms: to_rows(&form.terms),
+        terms,
         frequency: to_rows(&form.frequency),
         pitch: to_rows(&form.pitch),
         staged_adds,
         staged_removes: form.staged_removes.clone(),
         recommended,
+        chinese_list,
         unreadable: form.unreadable.clone(),
         library_empty: form.library_empty,
         db_exists,
@@ -615,6 +639,7 @@ pub fn reload_from_disk(state: State<'_, AppState>) -> Result<SettingsStateDto, 
     }
     let mut inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
     let prev_profile = inner.form.profile_id.clone();
+    form.keep_language_list(&inner.form);
     if form.catalog.profiles.iter().any(|p| p.id == prev_profile) {
         let _ = form.select_profile(&prev_profile, &dicts);
     }
@@ -893,7 +918,7 @@ pub fn pick_dictionary_archives(app: AppHandle) -> Result<Vec<String>, String> {
         .collect())
 }
 
-/// Downloads the missing recommended archives, one at a time.
+/// Downloads the missing recommended archives of the visible list, one at a time.
 ///
 /// The caller stages the returned paths. A failure does not stop the others.
 #[tauri::command(async, rename_all = "snake_case")]
@@ -902,13 +927,16 @@ pub fn download_recommended_dictionaries(
     state: State<'_, AppState>,
 ) -> Result<RecommendedResultDto, String> {
     let library = Library::load(&state.library_dir).map_err(|e| format!("{e:#}"))?;
-    let installed = {
+    let (installed, chinese_list) = {
         let inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
-        installed_recommended(&state, &inner.form, Some(&library))
+        (
+            installed_recommended(&state, &inner.form, Some(&library)),
+            config::is_chinese(&inner.form.dict_list_language),
+        )
     };
     let missing: Vec<_> = recommended::SOURCES
         .iter()
-        .filter(|source| !installed.contains(&source.id))
+        .filter(|source| source.chinese == chinese_list && !installed.contains(&source.id))
         .collect();
     let emit = |id: &str, phase, received, total, error| {
         let _ = app.emit(
@@ -957,6 +985,23 @@ pub fn dictionary_stage_add(
     for p in paths {
         inner.form.stage_add(Path::new(&p));
     }
+    Ok(build_state_dto(&state, &inner))
+}
+
+/// Shows the Japanese or the Chinese terms list.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn dictionary_show_language(
+    state: State<'_, AppState>,
+    draft: DraftUpdateDto,
+    chinese: bool,
+) -> Result<SettingsStateDto, String> {
+    let languages = dictionary::load_languages(&state.dict_path);
+    let mut inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
+    sync_draft(&mut inner.form, draft);
+    inner
+        .form
+        .show_language_list(chinese, &languages)
+        .map_err(|e| format!("{e:#}"))?;
     Ok(build_state_dto(&state, &inner))
 }
 
@@ -1020,6 +1065,7 @@ pub fn repair_dictionary_db(
             "state lock poisoned".to_string()
         })?;
         let prev_profile = inner.form.profile_id.clone();
+        form.keep_language_list(&inner.form);
         if form.catalog.profiles.iter().any(|p| p.id == prev_profile) {
             let _ = form.select_profile(&prev_profile, &dicts);
         }

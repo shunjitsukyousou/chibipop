@@ -51,9 +51,10 @@ pub struct Source {
     pub repository: Option<Repository>,
     pub role: Role,
     pub title: Title,
+    pub chinese: bool,
 }
 
-pub const SOURCES: [Source; 5] = [
+pub const SOURCES: [Source; 6] = [
     Source {
         id: "jitendex",
         name: "Jitendex",
@@ -65,6 +66,7 @@ pub const SOURCES: [Source; 5] = [
         repository: Some(Repository { name: "stephenmk/stephenmk.github.io", id: "744330420" }),
         role: Role::Terms,
         title: Title::Dated("Jitendex.org"),
+        chinese: false,
     },
     Source {
         id: "jmnedict",
@@ -77,6 +79,7 @@ pub const SOURCES: [Source; 5] = [
         repository: Some(Repository { name: "yomidevs/jmdict-yomitan", id: "696075636" }),
         role: Role::Terms,
         title: Title::Dated("JMnedict"),
+        chinese: false,
     },
     Source {
         id: "bees-ultimate-kanji-dictionary",
@@ -89,6 +92,7 @@ pub const SOURCES: [Source; 5] = [
         repository: Some(Repository { name: "bee-san/bees-ultimate-kanji-dictionary", id: "1335822804" }),
         role: Role::Terms,
         title: Title::Exact("Bee's Ultimate Kanji Dictionary"),
+        chinese: false,
     },
     Source {
         id: "jiten",
@@ -101,6 +105,7 @@ pub const SOURCES: [Source; 5] = [
         repository: None,
         role: Role::Frequency,
         title: Title::Exact("Jiten"),
+        chinese: false,
     },
     Source {
         id: "bees-ultimate-grammar-dictionary",
@@ -113,6 +118,20 @@ pub const SOURCES: [Source; 5] = [
         repository: Some(Repository { name: "bee-san/bees-ultimate-grammar-dictionary", id: "1363159785" }),
         role: Role::Terms,
         title: Title::Exact("Bee's Ultimate Grammar Dictionary"),
+        chinese: false,
+    },
+    Source {
+        id: "cc-cedict",
+        name: "CC-CEDICT for Yomitan",
+        description: "Chinese to English words",
+        publisher_url: "https://github.com/MarvNC/cc-cedict-yomitan",
+        download_url: "https://github.com/MarvNC/cc-cedict-yomitan/releases/latest/download/CC-CEDICT.zip",
+        index_url: "https://github.com/MarvNC/cc-cedict-yomitan/releases/latest/download/term_index.json",
+        archive_name: "CC-CEDICT.zip",
+        repository: Some(Repository { name: "MarvNC/cc-cedict-yomitan", id: "733375075" }),
+        role: Role::Terms,
+        title: Title::Dated("CC-CEDICT"),
+        chinese: true,
     },
 ];
 
@@ -323,7 +342,7 @@ mod tests {
 
     #[test]
     fn a_download_must_end_at_its_own_release_asset() {
-        let [jitendex, jmnedict, _, jiten, _] = &SOURCES;
+        let [jitendex, jmnedict, _, jiten, ..] = &SOURCES;
         let asset = "https://release-assets.githubusercontent.com/github-production-release-asset/744330420/d4b3?sp=r&rscd=attachment%3B+filename%3Djitendex-yomitan.zip&sig=x";
         assert!(matches(jitendex, asset));
         assert!(matches(jitendex, "https://github.com/stephenmk/stephenmk.github.io/releases/download/2026.11.23.0/jitendex-yomitan.zip"));

@@ -120,31 +120,53 @@ impl BindAction {
     }
 }
 
+impl ProfileDictionaries {
+    /// Returns the tag of the Japanese or the Chinese list.
+    /// The text language `current` names the list of its own side.
+    pub fn list_language(&self, current: &str, chinese: bool) -> String {
+        if is_chinese(current) == chinese {
+            current.to_string()
+        } else if chinese {
+            self.per_language.keys().find(|tag| is_chinese(tag)).cloned()
+                .unwrap_or_else(|| CHINESE_LANGUAGE.to_string())
+        } else {
+            default_ocr_language()
+        }
+    }
+
+    /// Returns the enabled terms that suit the language `tag`.
+    fn names_for(&self, tag: &str, chinese: &BTreeMap<String, Option<bool>>) -> Vec<String> {
+        self.terms.enabled.iter()
+            .filter(|name| chinese.get(*name).copied().flatten()
+                .is_none_or(|found| found == is_chinese(tag)))
+            .cloned().collect()
+    }
+}
+
 impl ProfileSettings {
     /// Switches between Japanese and Chinese.
     /// `chinese` lists term Dictionaries with their language, when it is known.
     /// A language without a list gets one from the enabled terms.
     pub fn switch_language(&mut self, chinese: &BTreeMap<String, Option<bool>>) -> String {
-        let lists = &mut self.dictionaries.per_language;
         let from = self.ocr.language.clone();
-        let to = if is_chinese(&from) {
-            default_ocr_language()
-        } else {
-            lists.keys().find(|tag| is_chinese(tag)).cloned()
-                .unwrap_or_else(|| CHINESE_LANGUAGE.to_string())
-        };
+        let to = self.dictionaries.list_language(&from, !is_chinese(&from));
         for tag in [&from, &to] {
-            if lists.contains_key(tag) { continue; }
-            let names: Vec<String> = self.dictionaries.terms.enabled.iter()
-                .filter(|name| chinese.get(*name).copied().flatten()
-                    .is_none_or(|found| found == is_chinese(tag)))
-                .cloned().collect();
+            let names = self.dictionaries.names_for(tag, chinese);
             if !names.is_empty() {
-                lists.insert(tag.clone(), names);
+                self.dictionaries.per_language.entry(tag.clone()).or_insert(names);
             }
         }
         self.ocr.language = to.clone();
         to
+    }
+
+    /// Gives Japanese and Chinese each a list, which can be empty.
+    pub fn split_languages(&mut self, chinese: &BTreeMap<String, Option<bool>>) {
+        for side in [false, true] {
+            let tag = self.dictionaries.list_language(&self.ocr.language, side);
+            let names = self.dictionaries.names_for(&tag, chinese);
+            self.dictionaries.per_language.entry(tag).or_insert(names);
+        }
     }
 }
 

@@ -13,6 +13,7 @@
     popupScrolled,
     popupSelectionToggled,
   } from './lib/api';
+  import { popupFontFamily } from './lib/popupFont';
   import type {
     ChibipopPopupApi,
     PopupActionKind,
@@ -129,9 +130,7 @@
       `max-height: ${maxH}px`,
       `opacity: ${payload.opacity}`,
     ];
-    if (payload.font_name && payload.font_name.trim().length > 0) {
-      parts.push(`font-family: "${payload.font_name.replace(/"/g, '')}", "Yu Gothic UI", sans-serif`);
-    }
+    parts.push(`font-family: ${popupFontFamily(payload.font_name ?? '', payload.language ?? '')}`);
     for (const [k, v] of Object.entries(payload.theme_css_vars ?? {})) {
       parts.push(`${k}: ${v}`);
     }
@@ -665,6 +664,7 @@
     class:has-side-panel={show.side_panel && collapsedCards.length > 0}
     class:side-panel-compact={show.side_panel && !show.side_panel_definitions}
     data-theme={show.theme_name}
+    lang={show.language || 'ja'}
     style={buildRootStyle(show)}
     onpointerenter={handlePointerEnter}
     onpointermove={handlePointerMove}

@@ -78,6 +78,7 @@ export interface PopupShowPayload {
   selection: PopupSelectionDto | null;
   theme_name: string;
   font_name: string;
+  language: string;
   theme_css_vars: Record<string, string>;
 }
 

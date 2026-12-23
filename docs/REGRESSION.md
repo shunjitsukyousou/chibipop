@@ -2438,6 +2438,13 @@ Restore the configuration.
 5. Set **Text reader** to **Google Lens**. Hover several words on a still screen.
    The log shows `reused=false` one time, then `reused=true`.
 6. Disconnect the network and change the text. The log shows one failed request, then a pause.
+7. Open **Dictionaries** with a Japanese and a Chinese dictionary installed. Click **Chinese**.
+   Only the Chinese dictionaries show, and the text language stays the same. Click **Japanese**.
+   Only the Japanese dictionaries show. Click Apply. Both lists stay the same after a restart.
+8. Click **Chinese**, then **Download all**. Only CC-CEDICT downloads. It enters the Chinese list
+   and not the Japanese list. **Quick Setup** shows the same lists.
+9. Switch to Chinese with the default popup font. Look up `直` and `骨`. The popup and the search
+   windows show the Chinese shapes. Switch to Japanese. The Japanese shapes return.
 
 ---
 

@@ -1,6 +1,7 @@
 <script lang="ts">
   import AppFilterCard from '../components/AppFilterCard.svelte';
   import AnkiChoice from '../components/AnkiChoice.svelte';
+  import LanguageToggle from '../components/LanguageToggle.svelte';
   import RecommendedDictionaries from '../components/RecommendedDictionaries.svelte';
   import {
     BIND_ACTIONS,
@@ -48,6 +49,8 @@
     onFrequencyChange: (next: DictionaryItemDto[]) => void;
     onPitchChange: (next: DictionaryItemDto[]) => void;
     recommended: RecommendedDto[];
+    chineseList: boolean;
+    onLanguageChange: (chinese: boolean) => void;
     recommendedProgress: Record<string, RecommendedProgressEvent>;
     downloadingRecommended: boolean;
     busy: boolean;
@@ -87,6 +90,8 @@
     onFrequencyChange,
     onPitchChange,
     recommended,
+    chineseList,
+    onLanguageChange,
     recommendedProgress,
     downloadingRecommended,
     busy,
@@ -175,6 +180,12 @@
     }
   }
 
+  let shownTerms = $derived(terms.filter((item) => !item.hidden));
+
+  function setShownTerms(next: DictionaryItemDto[]) {
+    onTermsChange([...next, ...terms.filter((item) => item.hidden)]);
+  }
+
   function move(
     items: DictionaryItemDto[],
     i: number,
@@ -212,8 +223,11 @@
     </div>
   </div>
 
+  <LanguageToggle chinese={chineseList} {busy} onChange={onLanguageChange} />
+
   <RecommendedDictionaries
     {recommended}
+    chinese={chineseList}
     progress={recommendedProgress}
     downloading={downloadingRecommended}
     {busy}
@@ -241,7 +255,7 @@
       </tr>
     </thead>
     <tbody>
-      {#if terms.length === 0 && frequency.length === 0 && pitch.length === 0}
+      {#if shownTerms.length === 0 && frequency.length === 0 && pitch.length === 0}
         <tr>
           <td colspan="4" class="empty-cell">
             {#if libraryEmpty}
@@ -253,7 +267,7 @@
         </tr>
       {:else}
         {#each [
-          { items: terms, role: 'Term', onChange: onTermsChange },
+          { items: shownTerms, role: 'Term', onChange: setShownTerms },
           { items: frequency, role: 'Frequency', onChange: onFrequencyChange },
           { items: pitch, role: 'Pitch', onChange: onPitchChange },
         ] as group (group.role)}

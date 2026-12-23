@@ -10,11 +10,13 @@
     type PopupTheme,
     type Rgb,
   } from '../popupCssPreview';
+  import { popupFontFamily } from '../popupFont';
   import type { SearchCardDto } from '../types';
 
   interface Props {
     card: SearchCardDto;
     themeName: string;
+    language: string;
     customCss?: string;
     customHtml?: string;
     customJs?: string;
@@ -25,6 +27,7 @@
   let {
     card,
     themeName,
+    language,
     customCss = '',
     customHtml = '',
     customJs = '',
@@ -357,7 +360,7 @@
       `border: ${theme.border_width}px solid ${rgbCss(theme.border)}`,
       `border-radius: ${theme.corner_radius}px`,
       `padding: ${theme.padding}px`,
-      `font-family: "${theme.font_name}", "Yu Gothic UI", sans-serif`,
+      `font-family: ${popupFontFamily(theme.font_name, language)}`,
       `--popup-bg: ${rgbCss(theme.background)}`,
       `--popup-border: ${rgbCss(theme.border)}`,
       `--popup-border-width: ${theme.border_width}px`,
@@ -392,6 +395,7 @@
 <article
   bind:this={cardRootEl}
   class="popup search-popup-card"
+  lang={language}
   style={rootStyle}
   onclick={hasCustomTemplate ? handleCustomClick : undefined}
 >

@@ -1,7 +1,7 @@
 //! Direct search shares lookup ranking and presentation so typed inflections
 //! and dictionary ordering behave like popup lookups without an OCR source.
 
-use crate::config::{Config, ProfileCatalog, ProfileSession, ResolvedConfig};
+use crate::config::{is_chinese, Config, ProfileCatalog, ProfileSession, ResolvedConfig};
 use crate::lookup::deconj::Deconjugator;
 use crate::lookup::enabled::EnabledDictionary;
 use crate::lookup::engine::LookupEngine;
@@ -105,6 +105,7 @@ pub struct SearchService {
     engine: LookupEngine,
     dicts: Vec<DictInfo>,
     config: PresentConfig,
+    chinese: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -144,6 +145,7 @@ impl SearchService {
             dictionary,
             engine: LookupEngine::new(Deconjugator::new(load_rules(rules)?)),
             config: config.present_config(),
+            chinese: is_chinese(&config.ocr.language),
             dicts,
         })
     }
@@ -158,37 +160,43 @@ impl SearchService {
             dictionary,
             engine: LookupEngine::new(Deconjugator::new(load_rules(rules)?)),
             config: session.present_config().clone(),
+            chinese: is_chinese(&session.config().ocr.language),
             dicts,
         };
         Ok((service, session))
     }
 
     pub fn search(&self, query: &str) -> Result<SearchResult> {
-        search(&self.dictionary, &self.engine, &self.dicts, &self.config, query)
+        search(&self.dictionary, &self.engine, &self.dicts, &self.config, query, self.chinese)
     }
 
     pub fn search_in(&self, session: &ProfileSession, query: &str) -> Result<SearchResult> {
-        search(&self.dictionary, &self.engine, &self.dicts, session.present_config(), query)
+        search(&self.dictionary, &self.engine, &self.dicts, session.present_config(), query,
+            is_chinese(&session.config().ocr.language))
     }
 
     pub fn sentence_tokens(&self, text: &str) -> Result<Vec<SentenceToken>> {
-        dictionary_tokens(&EnabledDictionary::new(&self.dictionary, &self.dicts, &self.config), &self.engine, text)
+        dictionary_tokens(&EnabledDictionary::new(&self.dictionary, &self.dicts, &self.config), &self.engine, text,
+            self.chinese)
     }
 
     pub fn sentence_tokens_in(&self, session: &ProfileSession, text: &str) -> Result<Vec<SentenceToken>> {
-        dictionary_tokens(&EnabledDictionary::new(&self.dictionary, &self.dicts, session.present_config()), &self.engine, text)
+        dictionary_tokens(&EnabledDictionary::new(&self.dictionary, &self.dicts, session.present_config()), &self.engine, text,
+            is_chinese(&session.config().ocr.language))
     }
 
     pub fn search_word(&self, word: &str) -> Result<SearchResult> {
-        word_search(&self.dictionary, &self.engine, &self.dicts, &self.config, word)
+        word_search(&self.dictionary, &self.engine, &self.dicts, &self.config, word, self.chinese)
     }
 
     pub fn search_word_in(&self, session: &ProfileSession, word: &str) -> Result<SearchResult> {
-        word_search(&self.dictionary, &self.engine, &self.dicts, session.present_config(), word)
+        word_search(&self.dictionary, &self.engine, &self.dicts, session.present_config(), word,
+            is_chinese(&session.config().ocr.language))
     }
 }
 
-fn dictionary_tokens(dictionary: &dyn Dictionary, engine: &LookupEngine, text: &str) -> Result<Vec<SentenceToken>> {
+fn dictionary_tokens(dictionary: &dyn Dictionary, engine: &LookupEngine, text: &str,
+    chinese: bool) -> Result<Vec<SentenceToken>> {
     let mut boundaries: Vec<_> = text.char_indices().map(|(byte, _)| byte).collect();
     boundaries.push(text.len());
     let mut index = 0;
@@ -201,7 +209,7 @@ fn dictionary_tokens(dictionary: &dyn Dictionary, engine: &LookupEngine, text: &
             let available = text[start..].chars().take(crate::lookup::engine::MAX_LOOKUP_CHARS)
                 .take_while(|ch| ch.is_alphanumeric()).count();
             let end = boundaries[index + available];
-            length = engine.run(dictionary, &text[start..end])?.iter()
+            length = engine.run_for(dictionary, &text[start..end], chinese)?.iter()
                 .map(|hit| hit.match_len).max().unwrap_or(1).clamp(1, available);
         }
         let range = start..boundaries[index + length];
@@ -212,14 +220,14 @@ fn dictionary_tokens(dictionary: &dyn Dictionary, engine: &LookupEngine, text: &
 }
 
 fn word_search(dictionary: &dyn Dictionary, engine: &LookupEngine, dicts: &[DictInfo],
-    config: &PresentConfig, word: &str) -> Result<SearchResult> {
+    config: &PresentConfig, word: &str, chinese: bool) -> Result<SearchResult> {
     if word.trim().is_empty() { return Ok(SearchResult::Empty); }
     let enabled = EnabledDictionary::new(dictionary, dicts, config);
     let mut hits = Vec::new();
     let has_kana = word.chars().any(|ch| matches!(ch, '\u{3040}'..='\u{30ff}'));
     for (offset, _) in word.char_indices().take(crate::lookup::engine::MAX_LOOKUP_CHARS) {
         if offset != 0 && has_kana { break; }
-        for hit in engine.run(&enabled, &word[offset..])? {
+        for hit in engine.run_for(&enabled, &word[offset..], chinese)? {
             if !hits.iter().any(|existing: &crate::lookup::model::Hit|
                 existing.entry.entry_id == hit.entry.entry_id && existing.written == hit.written
                     && existing.reading == hit.reading) { hits.push(hit); }
@@ -232,10 +240,10 @@ fn word_search(dictionary: &dyn Dictionary, engine: &LookupEngine, dicts: &[Dict
 }
 
 fn search(dictionary: &dyn Dictionary, engine: &LookupEngine, dicts: &[DictInfo],
-    config: &PresentConfig, query: &str) -> Result<SearchResult> {
+    config: &PresentConfig, query: &str, chinese: bool) -> Result<SearchResult> {
     if query.trim().is_empty() { return Ok(SearchResult::Empty); }
     let enabled = EnabledDictionary::new(dictionary, dicts, config);
-    let hits = engine.run(&enabled, query)?;
+    let hits = engine.run_for(&enabled, query, chinese)?;
     let presentation = present::build(&hits, dicts, config, dictionary);
     Ok(if presentation.top.is_some() { SearchResult::Found(Box::new(presentation)) }
         else { SearchResult::Miss })
@@ -319,6 +327,12 @@ mod tests {
             assert!(result_text(&service.search("猫").unwrap()).contains("cat (kanji)"));
             assert_eq!(service.search("食べました").unwrap(), first);
         }
+        config.ocr.language = "zh-Hans-CN".into();
+        let service = SearchService::open(&database, None, &config).unwrap();
+        assert_eq!(service.search("食べました").unwrap(), SearchResult::Miss);
+        assert!(matches!(service.search("猫").unwrap(), SearchResult::Found(_)));
+        drop(service);
+        config.ocr.language = "ja".into();
         config.dictionaries.terms_disabled = std::mem::take(&mut config.dictionaries.terms);
         let service = SearchService::open(&database, None, &config).unwrap();
         assert_eq!(service.search("猫").unwrap(), SearchResult::Miss);

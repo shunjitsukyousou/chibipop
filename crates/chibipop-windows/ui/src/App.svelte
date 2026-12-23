@@ -5,6 +5,7 @@
     ankiTestAndRefresh,
     applySettings,
     clearLookupCache,
+    dictionaryShowLanguage,
     dictionaryStageAdd,
     dictionaryStageRemove,
     downloadRecommendedDictionaries,
@@ -536,6 +537,24 @@
     }
   }
 
+  async function handleDictionaryLanguage(chinese: boolean) {
+    if (!state || busy) return;
+    const lists = Object.keys(state.cfg.dictionaries.per_language).length;
+    busy = true;
+    try {
+      const next = await dictionaryShowLanguage(buildDraft(), chinese);
+      applyState(next, true);
+      if (Object.keys(next.cfg.dictionaries.per_language).length !== lists) {
+        dirty = true;
+        setStatus('Each language now has its own dictionary list. Click Apply/Save to keep them.', false);
+      }
+    } catch (err) {
+      setStatus(String(err), true);
+    } finally {
+      busy = false;
+    }
+  }
+
   async function handleRemoveDictionary(name: string) {
     if (!state) return;
     busy = true;
@@ -885,6 +904,8 @@
                   }
                 }}
                 recommended={state.recommended}
+                chineseList={state.chinese_list}
+                onLanguageChange={handleDictionaryLanguage}
                 {recommendedProgress}
                 {downloadingRecommended}
                 {busy}
@@ -899,6 +920,7 @@
               />
             {:else if activeTab === 'dictionary-search'}
               <SearchTab
+                language={state.cfg.ocr.language}
                 themeName={state.cfg.popup.theme}
                 customCss={state.cfg.popup.theme === 'custom' ? popupAssets.css : ''}
                 customHtml={state.cfg.popup.theme === 'custom' ? popupAssets.html : ''}
@@ -907,6 +929,7 @@
               />
             {:else if activeTab === 'sentence-search'}
               <SentenceSearchTab
+                language={state.cfg.ocr.language}
                 themeName={state.cfg.popup.theme}
                 customCss={state.cfg.popup.theme === 'custom' ? popupAssets.css : ''}
                 customHtml={state.cfg.popup.theme === 'custom' ? popupAssets.html : ''}
@@ -996,6 +1019,8 @@
                   }
                 }}
                 recommended={state.recommended}
+                chineseList={state.chinese_list}
+                onLanguageChange={handleDictionaryLanguage}
                 {recommendedProgress}
                 {downloadingRecommended}
                 onDownloadRecommended={handleDownloadRecommended}

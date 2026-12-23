@@ -98,6 +98,13 @@ export function downloadRecommendedDictionaries(): Promise<RecommendedResultDto>
   return invoke<RecommendedResultDto>('download_recommended_dictionaries');
 }
 
+export function dictionaryShowLanguage(
+  draft: DraftUpdateDto,
+  chinese: boolean,
+): Promise<SettingsStateDto> {
+  return invoke<SettingsStateDto>('dictionary_show_language', { draft, chinese });
+}
+
 export function dictionaryStageAdd(
   draft: DraftUpdateDto,
   paths: string[],

@@ -532,8 +532,8 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - New imports enter the edited profile's term and pitch lists as enabled.
   Other explicit profile lists add them as disabled. Shared frequency lists add them as enabled.
 - The identity of a Dictionary is its exact installed name.
-- `recommended::SOURCES` is the fixed catalogue of five recommended Dictionaries. Windows Settings
-  downloads the missing ones only after a click. No start-up or background path downloads one.
+- `recommended::SOURCES` is the fixed catalogue of five Japanese Dictionaries and one Chinese Dictionary.
+  Windows Settings downloads the missing ones of the visible language only after a click. No start-up or background path downloads one.
 - The client accepts HTTPS only. `recommended::download` accepts an archive when the final URL, title,
   update index, revision, and role match its catalogue entry. A rejected archive never reaches the library.
 - A recommended Dictionary counts as installed when a library or staged archive declares its exact
@@ -565,7 +565,13 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `LookupEngine` tries 1 or 2 large-to-small kana substitutions per prefix span (`つやゆよ`
   and `ツヤユヨ`) as plain candidates.
 - Exact plain matches rank ahead of small-kana fallback matches.
-- Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path.
+- Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path for popups
+  and for search.
+- Windows Settings shows one terms list for each language. `SettingsForm::show_language_list` gives
+  Japanese and Chinese each a `per_language` list and selects the visible one. This choice does not
+  change `ocr.language`. A disabled Dictionary of the other language stays hidden.
+- The Windows popup sets its `lang` attribute from `ocr.language`. For Chinese text, a Microsoft
+  Chinese font replaces the default Japanese font. A font that the user selected stays first.
 
 ## Verification
 
