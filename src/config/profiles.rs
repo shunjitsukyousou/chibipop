@@ -188,6 +188,12 @@ pub struct Bind {
     pub enabled: bool,
 }
 
+impl Config {
+    pub fn has_active_lookup_bind(&self, platform: Platform) -> bool {
+        self.binds.iter().any(|b| b.is_active_lookup(platform))
+    }
+}
+
 impl Bind {
     pub fn new(id: String, action: BindAction) -> Self {
         Self { id, action, windows: String::new(), linux: String::new(),
@@ -197,6 +203,12 @@ impl Bind {
 
     pub fn chord(&self, platform: Platform) -> &str {
         if platform == Platform::Windows { &self.windows } else { &self.linux }
+    }
+
+    pub fn is_active_lookup(&self, platform: Platform) -> bool {
+        self.enabled
+            && self.action == BindAction::Lookup
+            && !self.chord(platform).trim().is_empty()
     }
 
     pub fn windows_key(&self) -> Option<(u16, Option<u8>)> {
@@ -299,10 +311,7 @@ impl ProfileSettings {
     }
 
     pub fn materialize(&self, config: &Config) -> ResolvedConfig {
-        let has_lookup_bind = config
-            .binds
-            .iter()
-            .any(|b| b.enabled && b.action == BindAction::Lookup);
+        let has_lookup_bind = config.has_active_lookup_bind(Platform::current());
         let mode = if config.live_lookup && !has_lookup_bind {
             TriggerMode::Live
         } else {

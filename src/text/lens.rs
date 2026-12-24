@@ -249,7 +249,7 @@ fn split_word(text: &str, rect: PhysRect, vertical: bool, out: &mut Vec<OcrWord>
         return;
     }
     if chars.iter().all(char::is_ascii) || length < count {
-        out.push(OcrWord { text: chars.into_iter().collect(), rect });
+        out.push(OcrWord { text: chars.into_iter().collect(), rect, candidates: Vec::new() });
         return;
     }
     for (index, c) in (0..count).zip(chars) {
@@ -259,7 +259,7 @@ fn split_word(text: &str, rect: PhysRect, vertical: bool, out: &mut Vec<OcrWord>
         } else {
             PhysRect { x: rect.x + from, w: to - from, ..rect }
         };
-        out.push(OcrWord { text: c.to_string(), rect });
+        out.push(OcrWord { text: c.to_string(), rect, candidates: Vec::new() });
     }
 }
 

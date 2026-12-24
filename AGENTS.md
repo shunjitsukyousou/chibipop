@@ -91,10 +91,12 @@ src/                     core library `chibipop`: behavior, no OS calls
 src/analysis/            Japanese analysis service and model checks
 src/select/              Card selection and gesture state
 crates/chibipop-linux/               Wayland bin, tray, OCR engine under src/ocr/
+crates/chibipop-little-ocr/          Self-contained pure-Rust little-ocr v2 plugin binary
 crates/chibipop-windows/             Win32 bin, Tauri v2 host, DirectWrite measurement, geometry goldens
 crates/chibipop-windows/src/settings_ui/  Tauri v2 IPC commands and WebView2 popup/settings host
 crates/chibipop-windows/ui/          Svelte 5 + Vite UI (Settings with Quick Setup and Update, Popup Studio, Search, Card Editor)
-docs/                                GUIDE, PLUGINS, REFERENCE, LINUX, REGRESSION, RELEASING, BACKLOG
+docs/                                GUIDE, PLUGINS, BENCHMARKS, REFERENCE, LINUX, REGRESSION, RELEASING, BACKLOG
+plugins/                             Bundled Windows text readers: meikiocr (adapter), little-ocr (manifest), weipomu-ocr (prebuilt)
 ```
 
 `ARCHITECTURE.md` contains the control flow and the rules. `CONTEXT.md`
@@ -146,7 +148,7 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
 - Pin every dependency in `[workspace.dependencies]`. One pin serves the tree.
 - Use the lookup anchor for full-display screenshots.
 - Pass the text language to each user lookup with `LookupEngine::run_for`. Chinese text must
-  not use the Japanese rules.
+  not use the Japanese rules. Use `run_ocr` only for Japanese text that OCR read.
 - Run the gate of the changed platform. Run the OCR gate when the OCR engine
   changes.
 - Do not bloat the test count. Add a test only for a real user flow or a
@@ -208,6 +210,9 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
 18. Never download the LunaHook files without a user click. Never change the pinned URL in
     `src/hook/files.rs` without its digest. First compare the new release with the function
     types in `hook::host`. (`#text-from-games`)
+19. Never edit, rebuild, or reuse a file in `plugins/weipomu-ocr/`, and never ship the folder
+    without its `LICENSE.md`. It is not under the GPL. Its author supplies the whole folder.
+    (`#ocr-engine`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.
