@@ -213,6 +213,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
 19. Never edit, rebuild, or reuse a file in `plugins/weipomu-ocr/`, and never ship the folder
     without its `LICENSE.md`. It is not under the GPL. Its author supplies the whole folder.
     (`#ocr-engine`)
+20. Never request a term recording on hover. Only a play or an add can send a word to
+    `popup.audio_url`. (`#settings-and-config`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.

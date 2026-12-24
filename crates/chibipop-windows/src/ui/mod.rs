@@ -1,5 +1,6 @@
 //! The popup and its content: Win32 windows and Direct2D/DirectWrite paint output.
 
+pub mod analysis_overlay;
 pub mod anki_editor;
 pub mod console;
 pub mod editor;

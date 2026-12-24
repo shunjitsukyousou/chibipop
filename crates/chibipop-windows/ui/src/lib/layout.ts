@@ -112,6 +112,12 @@ export const TABS: TabMeta[] = [
     description: '',
   },
   {
+    id: 'frequent-words',
+    label: 'Frequent Words',
+    group: 'Search',
+    description: '',
+  },
+  {
     id: 'update',
     label: 'Update',
     group: 'Update',
@@ -129,6 +135,7 @@ export const BIND_ACTIONS: { value: BindAction; label: string; allowsProfile: bo
   { value: 'static-region', label: 'Set sentence area', allowsProfile: false },
   { value: 'switch-language', label: 'Switch language (Japanese / Chinese)', allowsProfile: false },
   { value: 'hook-game', label: 'Hook this game', allowsProfile: false },
+  { value: 'analyze-sentence', label: 'Analyze a sentence on screen', allowsProfile: true },
 ];
 
 export const DEFAULT_FIELD_SOURCES: string[] = [
@@ -145,6 +152,7 @@ export const DEFAULT_FIELD_SOURCES: string[] = [
   'frequency',
   'sentence',
   'screenshot',
+  'audio',
 ];
 
 export function formatShortcutFromEvent(e: KeyboardEvent): { chord: string | null; error: string | null } {

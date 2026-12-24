@@ -5,6 +5,7 @@ pub mod build;
 pub mod edit;
 pub mod frequency;
 pub mod gloss;
+pub mod kanji;
 pub mod media;
 pub mod pitch;
 pub mod progress;

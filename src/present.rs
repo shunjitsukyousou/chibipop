@@ -409,6 +409,25 @@ pub fn build(
     Presentation { top, collapsed, all_cards, sentence: None, surface: None }
 }
 
+/// Builds the Presentation of a chosen text. A kanji Card comes before the words.
+pub fn build_chosen(
+    text: &str,
+    hits: &[Hit],
+    dicts: &[DictInfo],
+    cfg: &PresentConfig,
+    dict: &dyn Dictionary,
+) -> anyhow::Result<Presentation> {
+    let kanji = crate::lookup::engine::kanji_hits(dict, text)?;
+    let words = build(hits, dicts, cfg, dict);
+    let mut out = build(&kanji, dicts, cfg, dict);
+    if out.top.is_none() {
+        return Ok(words);
+    }
+    out.collapsed.extend(words.all_cards.iter().map(|c| collapsed_from_card(c, cfg.summary_chars)));
+    out.all_cards.extend(words.all_cards);
+    Ok(out)
+}
+
 /// The physical-pixel space between the text and its outline.
 pub const HIGHLIGHT_PAD: i32 = 3;
 

@@ -1019,11 +1019,14 @@ fn resolve_drilldown(
             return LookupOutcome::Failed(format!("{e:#}"));
         }
     };
-    if hits.is_empty() {
+    let presentation_started = Instant::now();
+    let p = match present::build_chosen(text, &hits, dicts, present_cfg, dict) {
+        Ok(p) => p,
+        Err(e) => return LookupOutcome::Failed(format!("{e:#}")),
+    };
+    if p.top.is_none() {
         return LookupOutcome::Hide;
     }
-    let presentation_started = Instant::now();
-    let p = present::build(&hits, dicts, present_cfg, dict);
     let elapsed_ms = presentation_started.elapsed().as_secs_f64() * 1000.0;
     eprintln!(
         "chibipop: worker stage=presentation id={} mode=drill_down outcome=ready cards={} collapsed=0 elapsed_ms={elapsed_ms:.3}",

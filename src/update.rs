@@ -270,6 +270,7 @@ fn is_preserved_user_path(rel: &std::path::Path) -> bool {
         {
             true
         }
+        [a, b] if a == "data" && b.starts_with(crate::words::FILE) => true,
         [a, b, c] if a == "plugins" && b == "meikiocr" && c == "config.toml" => true,
         _ => false,
     }

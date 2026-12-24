@@ -281,6 +281,12 @@ pub struct PopupConfig {
     /// Shows definitions beside collapsed rows.
     #[serde(default)]
     pub side_panel_definitions: bool,
+    /// The address of term recordings. An empty value turns audio off.
+    #[serde(default)]
+    pub audio_url: String,
+    /// Counts the words that popups show. Windows only.
+    #[serde(default)]
+    pub count_lookups: bool,
 }
 
 impl Default for PopupConfig {
@@ -309,6 +315,8 @@ impl Default for PopupConfig {
             keep_on_hold_release: false,
             max_popup_depth: default_max_popup_depth(),
             side_panel_definitions: false,
+            audio_url: String::new(),
+            count_lookups: false,
         }
     }
 }
@@ -721,7 +729,7 @@ pub struct FieldMapping {
 /// The Windows combo box puts `"(none)"` first. This string means that no
 /// field is mapped. `row_mapping` removes it before a save.
 /// The string is never stored, so it is not a source.
-pub const FIELD_SOURCES: [&str; 13] = [
+pub const FIELD_SOURCES: [&str; 14] = [
     "expression",
     "reading",
     "glossary",
@@ -735,6 +743,7 @@ pub const FIELD_SOURCES: [&str; 13] = [
     "furigana",
     "pitch_positions",
     "pitch_categories",
+    "audio",
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

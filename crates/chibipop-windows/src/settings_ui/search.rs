@@ -193,7 +193,8 @@ pub fn search_dictionary(
     let hits = engine
         .run_for(&enabled, trimmed, is_chinese(&cfg.ocr.language))
         .map_err(|e| format!("{e:#}"))?;
-    let presentation = present::build(&hits, &all_dicts, &present_cfg, &dictionary);
+    let presentation = present::build_chosen(trimmed, &hits, &all_dicts, &present_cfg, &dictionary)
+        .map_err(|e| format!("{e:#}"))?;
     let cards = presentation.all_cards.iter().map(card_to_dto).collect();
     Ok(SearchResultDto {
         query,

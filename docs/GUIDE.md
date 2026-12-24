@@ -158,6 +158,12 @@ while a Configured Bind has the action **Screen lookup** and is enabled.
 Clear **On** on that Bind, or change its action, to use **Follow
 pointer** again. The checkbox stays clear until you tick it.
 
+Some dictionary entries only point to another entry. chibipop then shows that
+entry directly.
+
+Click a kanji in the headword to look it up. If you installed a Yomitan kanji
+dictionary, its readings and meanings come first, and words follow.
+
 If no popup appears, see [Getting help](#11-getting-help).
 
 ---
@@ -420,6 +426,43 @@ On Windows, Sentence search shows a plain clickable sentence with no
 auto-tokenization or furigana. Clicking a word highlights it and shows
 dictionary candidates below.
 
+#### Frequent words
+
+Windows only. chibipop can count the words that you look up and show the ones
+that keep coming back.
+
+1. Open **Frequent Words** in the **Search** group.
+2. Turn on **Count the words that I look up** and click **Apply**.
+3. Select the number of days. Click a word to open its card and add it to Anki.
+
+A word counts one time each day, after its popup stays open for one second. The
+list hides words that already have a card. chibipop saves each word and its last
+sentence in `lookups.sqlite` on your computer, and sends them nowhere. This is
+off by default. **Remove** deletes one word, and **Clear all** deletes every
+word. Turning the setting off keeps the saved words.
+
+#### Analyze a sentence on screen
+
+Windows and Japanese text only.
+
+1. Add a shortcut with the action **Analyze a sentence on screen** on the
+   **Shortcuts** tab.
+2. Press it and select the text.
+3. Point at a word to see its dictionary form, its function, and its parts.
+
+| Line color | Word |
+|---|---|
+| blue | noun, name, or pronoun |
+| red | verb |
+| green | adjective |
+| purple | adverb |
+| orange | particle |
+| pink | auxiliary |
+| gray | other |
+
+The lines stay at the same place when the text moves. Press **Escape** or the
+shortcut again to remove them.
+
 #### Copy screen text
 
 **Copy text from the screen** reads text from a region that you select and
@@ -547,6 +590,7 @@ this mapping.
 | `pitch_categories` | pitch accent category labels |
 | `sentence` | the sentence that contains the word |
 | `screenshot` | a screenshot of what you read |
+| `audio` | a recording of the word. See [Hear a word](#hear-a-word) |
 
 On Windows, you can also combine fields with dynamic templates such as
 `{expression}[{reading}]` and check the result in the live sample card preview.
@@ -568,6 +612,30 @@ A heading and a line separate the definitions of different dictionaries.
 **Use the first dictionary only** sends the definitions of the top
 dictionary only. This setting keeps cards short when several dictionaries
 match the same word.
+
+### Hear a word
+
+chibipop can play a recording of a word and add it to a card. It includes no
+recordings. You give it the address of an audio server, such as a local audio
+server for Yomitan.
+
+1. Set **Audio address** on the **Popup** tab. Use `{term}` for the word and
+   `{reading}` for its reading. For example:
+   `http://localhost:5050/?term={term}&reading={reading}`.
+2. Click **Apply**. The popup shows a **Play** button.
+3. To add the recording to cards, map an Anki field to `audio`.
+
+The server receives each word that you play. It also receives each word that you
+add when a field uses `audio`. chibipop sends nothing on hover. An empty address
+turns audio off.
+
+When the server has no recording, the button shows **No audio**, and chibipop
+adds the card without audio. An update keeps the audio that the card already has.
+In the card editor, `[audio]` marks the place of the recording. Delete it to
+leave the recording out.
+
+On Linux, only cards can use audio. Set `popup.audio_url` in the
+[configuration file](REFERENCE.md#popupaudio_url).
 
 ### Update cards already in this deck
 

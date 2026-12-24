@@ -881,6 +881,7 @@ pub fn run(
     let initial_resolved = cfg.resolved(None)?;
     let mut live = derive(&initial_resolved);
     let ocr_monitor = OcrMonitor::default();
+    let words = chibipop::words::Recorder::spawn(db_path.with_file_name(chibipop::words::FILE));
     let pending_ocr_reload = Arc::new(Mutex::new(None));
     // Do not join the Worker. `join` hangs.
     let (worker, mut dicts) = Worker::spawn(
@@ -1052,6 +1053,13 @@ pub fn run(
         crate::config::BindAction::OcrClipboard,
         Box::new(crate::action::ocr_clipboard::OcrClipboardAction),
     );
+    action_registry.register(
+        crate::config::BindAction::AnalyzeSentence,
+        Box::new(crate::action::analyze_sentence::AnalyzeSentenceAction),
+    );
+    let (roles_tx, roles_rx) = mpsc::channel::<Result<RoleAnalysis>>();
+    let mut roles_escape = crate::input::hooks::EscapeCancellation::new();
+    let mut roles_overlay: Option<crate::ui::analysis_overlay::AnalysisOverlay> = None;
     let settings_ipc = SettingsIpcServer::start(main_tid, WM_APP_SETTINGS);
     let mut settings_child = SettingsChild::default();
     if let Err(e) = settings_child.ensure_running(
@@ -1153,7 +1161,7 @@ pub fn run(
                     pending_shots: &mut pending_shots,
                     pending_edits: &mut pending_edits,
                     force_edit_next_add: &mut force_edit_next_add,
-                    analysis: &analysis_service,
+                    analysis: &analysis_service, words: &words,
                     hooked: game_hook.line(),
                     pointed: &mut pointed,
                     browser_ocr: cfg.application.browser_ocr,
@@ -1284,6 +1292,21 @@ pub fn run(
         sync_runtime_status(&settings_ipc, &ocr_monitor, live.anki_enabled, &mut shown_runtime);
 
         if msg.message == WM_TIMER && msg.wParam.0 == timer_id {
+            if let Ok(result) = roles_rx.try_recv() {
+                let shown = result.and_then(|(roles, marks)| {
+                    crate::ui::analysis_overlay::AnalysisOverlay::show(roles, marks)
+                });
+                match shown {
+                    Ok(shown) => roles_overlay = Some(shown),
+                    Err(error) => eprintln!("chibipop: sentence analysis failed: {error:#}"),
+                }
+            }
+            if roles_escape.cancelled() {
+                roles_overlay = None;
+            }
+            if let Some(shown) = &mut roles_overlay {
+                shown.hover(cursor_now());
+            }
             let failure = placement.borrow_mut().take_failure(std::time::Instant::now());
             if let Some(event) = failure {
                 drive!(event);
@@ -1513,7 +1536,19 @@ pub fn run(
                             placement.borrow_mut().resume(&settings_ipc);
                         }
                     }
-                    crate::config::BindAction::OcrClipboard => {
+                    // A second press closes the analysis.
+                    crate::config::BindAction::AnalyzeSentence if roles_overlay.is_some() => {
+                        roles_overlay = None;
+                    }
+                    crate::config::BindAction::AnalyzeSentence
+                        if crate::config::is_chinese(&bind_session.config().ocr.language) =>
+                    {
+                        if let Some(t) = tray.as_ref() {
+                            t.notify("chibipop", "Sentence analysis works with Japanese text only.");
+                        }
+                    }
+                    crate::config::BindAction::OcrClipboard
+                    | crate::config::BindAction::AnalyzeSentence => {
                         let session = bind_session;
                         let had_popup = controller.popup().is_some();
                         drive!(Event::PopupLookupCancelled);
@@ -1545,6 +1580,10 @@ pub fn run(
                             }
                             Some(crate::action::ActionOutcome::Failed(message)) => {
                                 eprintln!("chibipop: action failed: {message}");
+                            }
+                            Some(crate::action::ActionOutcome::LinesCaptured { lines }) => {
+                                roles_escape = crate::input::hooks::EscapeCancellation::new();
+                                spawn_role_analysis(lines, roles_tx.clone());
                             }
                             Some(crate::action::ActionOutcome::TextCaptured { text }) => {
                                 if let Err(error) = crate::clipboard::set_text(&text) {
@@ -1928,7 +1967,7 @@ pub fn run(
                                         pending_shots: &mut pending_shots,
                                         pending_edits: &mut pending_edits,
                                         force_edit_next_add: &mut force_edit_next_add,
-                                        analysis: &analysis_service,
+                                        analysis: &analysis_service, words: &words,
                                         hooked: game_hook.line(),
                                         pointed: &mut pointed,
                                         browser_ocr: cfg.application.browser_ocr,
@@ -2231,10 +2270,11 @@ pub fn run(
                         if let Some(pending) = pending_anki_editors.remove(&request_id) {
                             if confirmed {
                                 match pending {
-                                    PendingAnkiEditor::Note { id, expr, session } => {
+                                    PendingAnkiEditor::Note { id, expr, reading, session } => {
                                         spawn_add_mapped_note(
                                             id,
                                             expr,
+                                            reading,
                                             fields,
                                             session,
                                             &add_tx,
@@ -2264,7 +2304,7 @@ pub fn run(
                                 }
                             } else {
                                 let (id, expr, session) = match pending {
-                                    PendingAnkiEditor::Note { id, expr, session } => {
+                                    PendingAnkiEditor::Note { id, expr, session, .. } => {
                                         (id, expr, session)
                                     }
                                     PendingAnkiEditor::Shot { id, plan, session, .. } => {
@@ -2764,7 +2804,7 @@ pub fn run(
             }
             if pending.edit_before_add {
                 let anki = anki_snapshot(&pending.session);
-                let initial = anki::preview_mapped_fields(&pending.plan.fields, &anki.field_map);
+                let initial = editor_fields(&pending.plan.fields, &anki);
                 let request_id = next_anki_editor_id;
                 next_anki_editor_id = next_anki_editor_id.wrapping_add(1).max(1);
                 let _ = settings_child.ensure_running(
@@ -2793,6 +2833,7 @@ pub fn run(
                         None => PendingAnkiEditor::Note {
                             id: pending.id,
                             expr: pending.plan.expr,
+                            reading: pending.plan.fields.get("reading").cloned().unwrap_or_default(),
                             session: pending.session,
                         },
                     };
@@ -2828,7 +2869,7 @@ pub fn run(
 
         while let Some(pending) = pending_edits.pop_front() {
             let anki = anki_snapshot(&pending.session);
-            let initial = anki::preview_mapped_fields(&pending.fields, &anki.field_map);
+            let initial = editor_fields(&pending.fields, &anki);
             let request_id = next_anki_editor_id;
             next_anki_editor_id = next_anki_editor_id.wrapping_add(1).max(1);
             let _ = settings_child.ensure_running(
@@ -2850,6 +2891,7 @@ pub fn run(
                     PendingAnkiEditor::Note {
                         id: pending.id,
                         expr: pending.expr,
+                        reading: pending.fields.get("reading").cloned().unwrap_or_default(),
                         session: pending.session,
                     },
                 );
@@ -3024,11 +3066,21 @@ fn anki_snapshot(session: &ProfileSession) -> crate::config::AnkiConfig {
     anki
 }
 
+/// Maps the fields for the card editor.
+fn editor_fields(
+    fields: &HashMap<String, String>,
+    anki: &crate::config::AnkiConfig,
+) -> Vec<(String, String)> {
+    let mut fields = fields.clone();
+    fields.insert(crate::audio::SOURCE.to_string(), crate::audio::PLACEHOLDER.to_string());
+    anki::preview_mapped_fields(&fields, &anki.field_map)
+}
+
 /// Adds one note on a background thread.
 fn spawn_add_note(
     id: RequestId,
     expr: String,
-    fields: HashMap<String, String>,
+    mut fields: HashMap<String, String>,
     session: ProfileSession,
     add_tx: &mpsc::Sender<AddNoteResult>,
     main_tid: u32,
@@ -3036,6 +3088,7 @@ fn spawn_add_note(
     let anki = anki_snapshot(&session);
     let tx = add_tx.clone();
     thread::spawn(move || {
+        crate::audio::attach(&session.config().popup.audio_url, &anki, &mut fields);
         let result = anki::write_note(
             &anki.url,
             &anki.deck,
@@ -3058,7 +3111,8 @@ fn spawn_add_note(
 fn spawn_add_mapped_note(
     id: RequestId,
     expr: String,
-    mapped: Vec<(String, String)>,
+    reading: String,
+    mut mapped: Vec<(String, String)>,
     session: ProfileSession,
     add_tx: &mpsc::Sender<AddNoteResult>,
     main_tid: u32,
@@ -3066,6 +3120,8 @@ fn spawn_add_mapped_note(
     let anki = anki_snapshot(&session);
     let tx = add_tx.clone();
     thread::spawn(move || {
+        let audio_url = &session.config().popup.audio_url;
+        crate::audio::fill(audio_url, &anki, &expr, &reading, &mut mapped);
         let result = anki::write_mapped_note(
             &anki.url,
             &anki.deck,
@@ -3139,6 +3195,25 @@ fn handle_screenshot_save(
     }
 }
 
+
+type RoleAnalysis = (Vec<chibipop::analysis::roles::Role>, Vec<chibipop::analysis::roles::Mark>);
+
+/// Analyzes captured lines away from the pump.
+fn spawn_role_analysis(
+    lines: Vec<crate::text::layout::OcrLine>,
+    tx: mpsc::Sender<Result<RoleAnalysis>>,
+) {
+    use chibipop::analysis::{roles, Analyzer, MODEL_FILE};
+    thread::spawn(move || {
+        let result = Analyzer::load(&crate::paths::data_file(MODEL_FILE)).map(|mut analyzer| {
+            let (text, glyphs) = roles::glyphs(&lines);
+            let words = roles::describe(&analyzer.analyze(&text));
+            let marks = roles::marks(&words, &glyphs);
+            (words, marks)
+        });
+        let _ = tx.send(result);
+    });
+}
 
 /// Returns the live cursor position instead of the gated point.
 fn cursor_now() -> PhysPoint {
@@ -3279,6 +3354,7 @@ enum PendingAnkiEditor {
     Note {
         id: RequestId,
         expr: String,
+        reading: String,
         session: ProfileSession,
     },
     Shot {
@@ -3334,6 +3410,7 @@ struct Exec<'a> {
     pending_edits: &'a mut std::collections::VecDeque<PendingEdit>,
     force_edit_next_add: &'a mut bool,
     analysis: &'a chibipop::analysis::Service,
+    words: &'a chibipop::words::Recorder,
     /// The last line of the text hook.
     hooked: Option<Arc<str>>,
     pointed: &'a mut crate::text::pointed::TextUnderPointer,
@@ -3562,6 +3639,7 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
             None
         }
         Command::HidePopup => {
+            x.words.hidden();
             for visible in x.capture_restore { visible.set(false); }
             x.tauri_over_depths.borrow_mut().clear();
             sync_popup_capture_guard(x, x.live.exclude_from_capture);
@@ -3695,6 +3773,10 @@ fn execute(controller: &Controller, cmd: Command, x: &mut Exec<'_>) -> Option<Ev
             spawn_add_note(id, expr, fields, session, x.add_tx, x.main_tid);
             None
         }
+        Command::CountLookup(word) => {
+            x.words.shown(word);
+            None
+        }
         Command::LogLookup {
             headword,
             match_len,
@@ -3799,6 +3881,7 @@ fn command_diagnostic(cmd: &Command) -> String {
             expr.chars().count(),
             fields.len()
         ),
+        Command::CountLookup(_) => "action=count_lookup".to_string(),
         Command::LogLookup { match_len, .. } => {
             format!("action=log_lookup match_len={match_len}")
         }
@@ -5422,6 +5505,7 @@ mod tests {
             path,
             picture_fields: vec!["Screenshot".to_string()],
             encoding: Default::default(),
+            audio_url: String::new(),
         }
     }
 

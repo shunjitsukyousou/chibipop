@@ -20,6 +20,8 @@ src/                    Core lib `chibipop`: all behavior, no OS calls.
   config.rs settings.rs Shared Config and SettingsForm.
   recommended.rs        Recommended Dictionary catalogue and checked download.
   present.rs            Unmeasured view model fed to the layout pass.
+  audio.rs              Term recordings from the address that the user set.
+  words.rs              Opt-in counts of the words that popups define.
 crates/chibipop-linux/src/    Linux bin: a calloop daemon.
   capture/ cursor/      Capture backends; cursor channel rungs.
   shortcuts/ control.rs Portal shortcuts session; control socket verbs.
@@ -411,6 +413,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   for double-click is a full conjugation or a compound noun. Fine morphemes remain
   available for issue #52.
 - The model has no download path. The application stays offline-first.
+- `analysis::roles` turns OCR lines into word marks and descriptions. The Windows
+  `analyze-sentence` action loads the model on a separate thread for each use. Its overlay is
+  always excluded from capture, so OCR never reads the lines.
 
 ## Settings and config
 
@@ -459,6 +464,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   also queues OCR engine changes to the existing Worker command path.
 - `anki.include_dictionary_name` controls headings in both Anki glossary fields. The plain
   definitions use an HTML heading because square brackets can become furigana in Anki.
+- `audio` requests a recording only for a play or for an add with a mapped `audio` field. It never
+  makes a request on hover or with an empty `popup.audio_url`. Its errors omit the looked-up word.
+- Bins call `audio::attach` or `audio::fill` on the thread that writes the card, never on the pump.
+  A missing recording never stops the card, and an update then leaves the audio field unchanged.
 - Any setting that must round-trip is a field on the shared `Config`. It is never a
   platform-interpreted field, and never a `[linux]` side table.
 - `application.background-on-close` is shared TOML state and defaults off.
@@ -573,6 +582,11 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `LookupEngine` tries 1 or 2 large-to-small kana substitutions per prefix span (`つやゆよ`
   and `ツヤユヨ`) as plain candidates.
 - Exact plain matches rank ahead of small-kana fallback matches.
+- A `kanji_bank_` supplies the terms role. Its rows use the search key `kanji:` plus the character,
+  so no hover finds them. `present::build_chosen` puts them before the words of a chosen kanji.
+- `LookupEngine` replaces an Entry that only links to another Entry with its target. It searches the
+  same Dictionary, follows at most four links, and keeps the original Entry when the target is absent
+  or the links loop. The Card shows `redirected from` in its Inflection chain.
 - `LookupEngine::run_ocr` tries likely OCR misreads. It takes only Japanese text that OCR read.
   Chinese text, and text that a program or the hook supplies, use `run_for`.
 - Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path for popups
@@ -619,8 +633,10 @@ Comments in `crates/chibipop-windows/tests/geometry_goldens.rs` and
   Therefore, a cache cleaner cannot delete them.
 - The existence of one file determines whether the app uses portable mode or XDG mode.
   The app never reads both configurations.
-- Lookup content reaches disk only when `debug.show_lookup_log` is active. Diagnostics
-  always go to stderr and the logfile.
+- Lookup content reaches disk only when `debug.show_lookup_log` or `popup.count_lookups` is
+  active. Both are off by default. Diagnostics always go to stderr and the logfile.
+- `words::Recorder` writes the counts on its own thread. The daemon and the settings process
+  share `lookups.sqlite`. A rebuild and an update must never replace this file.
 
 ## Packaging and CI
 

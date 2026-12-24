@@ -552,6 +552,35 @@ impl GlossDoc {
         (0..self.keys.len() as KeyId).find(|&k| self.key(k) == name)
     }
 
+    /// Returns the link target when this Entry only points to another Entry.
+    ///
+    /// The first item holds one link, and no other word is outside the link.
+    /// Later items are allowed only when the item has the `redirect-glossary` marker.
+    pub fn redirect(&self) -> Option<&str> {
+        let mut items = self.items();
+        let item = items.next()?;
+        let mut link = None;
+        let mut marked = false;
+        let mut open = vec![item];
+        while let Some(id) = open.pop() {
+            marked |= self.marker(id) == Some("redirect-glossary");
+            match self.node(id).kind {
+                Kind::Link => {
+                    if link.replace(id).is_some() {
+                        return None;
+                    }
+                }
+                Kind::Image => return None,
+                _ if self.text(id).chars().any(char::is_alphanumeric) => return None,
+                _ => open.extend(self.children(id)),
+            }
+        }
+        if !marked && items.next().is_some() {
+            return None;
+        }
+        self.attr_of(link?, "href").and_then(|href| self.scalar_str(href))
+    }
+
     /// Returns the number of interned keys in this document.
     ///
     /// This number bounds [`KeyId`] values.

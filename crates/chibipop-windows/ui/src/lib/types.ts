@@ -1,6 +1,7 @@
 export type TabId =
   | 'dictionary-search'
   | 'sentence-search'
+  | 'frequent-words'
   | 'popup'
   | 'general'
   | 'shortcuts'
@@ -34,7 +35,8 @@ export type BindAction =
   | 'anki-add'
   | 'static-region'
   | 'switch-language'
-  | 'hook-game';
+  | 'hook-game'
+  | 'analyze-sentence';
 
 export interface ApplicationConfig {
   'background-on-close': boolean;
@@ -105,6 +107,8 @@ export interface PopupConfig {
   edge_autoscroll: boolean;
   side_panel: boolean;
   side_panel_definitions: boolean;
+  audio_url: string;
+  count_lookups: boolean;
   max_popup_depth: number;
   layer: PopupLayer;
   layout_mode: LayoutMode;
@@ -425,6 +429,18 @@ export interface SearchCardDto {
   tags: string[];
   definitions: SearchDefinitionDto[];
   inflections: string[];
+}
+
+export interface FrequentWordDto {
+  expression: string;
+  reading: string;
+  sentence: string;
+  days: number;
+}
+
+export interface FrequentWordsDto {
+  words: FrequentWordDto[];
+  anki_error: string | null;
 }
 
 export interface SearchResultDto {

@@ -373,6 +373,32 @@
   <div class="field-row">
     <div class="field-label">
       <div class="field-label-main">
+        <span>Audio address</span>
+        {#if hasOverride('popup.audio_url')}
+          <span class="override-badge">
+            Override
+            <button type="button" class="override-reset" onclick={() => onResetOverride('popup.audio_url')}>Reset</button>
+          </span>
+        {/if}
+      </div>
+      <div class="field-help">
+        Use <code>&#123;term&#125;</code> and <code>&#123;reading&#125;</code>. This server receives each word that you play or add with audio. Leave empty to turn audio off.
+      </div>
+    </div>
+    <div class="field-control">
+      <input
+        type="text"
+        bind:value={cfg.popup.audio_url}
+        oninput={onDirty}
+        placeholder={'http://localhost:5050/?term={term}&reading={reading}'}
+        style="width:300px;"
+      />
+    </div>
+  </div>
+
+  <div class="field-row">
+    <div class="field-label">
+      <div class="field-label-main">
         <span>Hover over popup text to open sub-popups</span>
         {#if hasOverride('popup.sub_popups')}
           <span class="override-badge">

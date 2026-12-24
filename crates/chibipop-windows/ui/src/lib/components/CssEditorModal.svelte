@@ -89,6 +89,7 @@
     'anki_add',
     'anki_edit_add',
     'copy_term',
+    'play_audio',
     'sentence_search',
     'pick_screenshot',
     'snip_lookup',
@@ -101,6 +102,7 @@
     'window.chibipop.addNote()',
     'window.chibipop.editAndAdd()',
     'window.chibipop.copyTerm()',
+    'window.chibipop.playAudio()',
     'window.chibipop.sentenceSearch()',
     'window.chibipop.pickScreenshot()',
     'window.chibipop.snipLookup()',
@@ -488,6 +490,9 @@ if (hw) {
         },
         copyTerm: async () => {
           previewActionLog = 'Preview action: copy_term';
+        },
+        playAudio: async () => {
+          previewActionLog = 'Preview action: play_audio';
         },
         sentenceSearch: async () => {
           previewActionLog = 'Preview action: sentence_search';

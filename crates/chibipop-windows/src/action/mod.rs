@@ -1,5 +1,6 @@
 //! This module defines actions that hotkeys trigger.
 
+pub mod analyze_sentence;
 pub mod ocr_clipboard;
 pub mod screenshot;
 pub mod selected_text;
@@ -96,6 +97,10 @@ pub enum ActionOutcome {
     Completed,
     TextCaptured {
         text: String,
+    },
+    /// The lines use screen coordinates.
+    LinesCaptured {
+        lines: Vec<OcrLine>,
     },
     Cancelled,
     Failed(String),

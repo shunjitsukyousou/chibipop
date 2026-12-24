@@ -796,6 +796,8 @@ type Span = (u32, u32);
 #[derive(Clone, Copy)]
 struct PreparedRow {
     glossary: Span,
+    /// The first search key. A kanji row has a key of its own.
+    surface: Span,
     written: Span,
     reading: Span,
     rules: Span,
@@ -924,7 +926,7 @@ fn write_bank(
 
         batches.entries.push((*entry_id, dict_id, row.glossary));
         batches.terms.push((
-            row.reading,
+            row.surface,
             if row.same { None } else { Some(row.written) },
             row.reading,
             row.rules,
@@ -984,7 +986,7 @@ fn for_each_prepared_bank(
     if threads == 1 {
         for i in 0..count {
             let text = banks.read(i)?;
-            on_bank(prepare_bank(&text, banks.name(i), ranks)?)?;
+            on_bank(prepare(&banks, i, &text, ranks)?)?;
         }
         return Ok(());
     }
@@ -1014,7 +1016,7 @@ fn for_each_prepared_bank(
                     }
                     let made = banks
                         .read(i)
-                        .and_then(|text| prepare_bank(&text, banks.name(i), ranks));
+                        .and_then(|text| prepare(&banks, i, &text, ranks));
                     // A closed channel means that the writer stopped.
                     if send.send((i, made)).is_err() {
                         return;
@@ -1038,6 +1040,29 @@ fn for_each_prepared_bank(
         }
         Ok(())
     })
+}
+
+/// Converts one bank of either type.
+fn prepare(banks: &TermBanks, i: usize, text: &str, ranks: &FreqTable) -> Result<PreparedBank> {
+    if !banks.is_kanji(i) {
+        return prepare_bank(text, banks.name(i), ranks);
+    }
+    let mut bank =
+        PreparedBank { text: String::with_capacity(text.len()), rows: Vec::new(), assets: BTreeSet::new() };
+    super::kanji::for_each(text, banks.name(i), &banks.stats, |kanji, glossary| {
+        if !renders_text(&GlossDoc::parse(glossary)) {
+            return Ok(());
+        }
+        let glossary = push_span(&mut bank.text, glossary);
+        let written = push_span(&mut bank.text, kanji);
+        let surface = push_span(&mut bank.text, &super::kanji::key(kanji));
+        let rules = push_span(&mut bank.text, "");
+        bank.rows.push(PreparedRow {
+            glossary, surface, written, reading: written, rules, freq: None, same: true,
+        });
+        Ok(())
+    })?;
+    Ok(bank)
 }
 
 /// Converts one bank's text into rows for the writer.
@@ -1073,7 +1098,7 @@ fn prepare_bank(text: &str, name: &str, ranks: &FreqTable) -> Result<PreparedBan
         let written = push_span(&mut bank.text, &t.term);
         let reading = if same { written } else { push_span(&mut bank.text, reading) };
         let rules = push_span(&mut bank.text, &t.rules);
-        bank.rows.push(PreparedRow { glossary, written, reading, rules, freq, same });
+        bank.rows.push(PreparedRow { glossary, surface: reading, written, reading, rules, freq, same });
         Ok(())
     })?;
 
@@ -1699,6 +1724,38 @@ mod tests {
         let terms: i64 = conn.query_row("SELECT COUNT(*) FROM term", [], |r| r.get(0)).unwrap();
         assert_eq!(3, entries);
         assert_eq!(5, terms);
+    }
+
+    #[test]
+    fn a_kanji_bank_answers_a_kanji_click_and_not_a_hover() {
+        use crate::lookup::{deconj::Deconjugator, engine::LookupEngine, sqlite::SqliteDictionary};
+        use std::io::Write;
+        let archive = TempDbGuard(out_path("kanji_archive").with_extension("zip"));
+        let mut zip = zip::ZipWriter::new(File::create(&archive.0).unwrap());
+        for (name, text) in [
+            ("index.json", r#"{"title":"K","format":3,"revision":"1"}"#),
+            ("tag_bank_1.json", r#"[["strokes","misc",0,"Stroke count",0],["heisig","index",0,"Heisig",0]]"#),
+            ("kanji_bank_1.json", r#"[["食","ショク ジキ","く.う","",["eat","food"],{"strokes":"9","heisig":"1472"}]]"#),
+        ] {
+            zip.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            zip.write_all(text.as_bytes()).unwrap();
+        }
+        zip.finish().unwrap();
+        assert!(crate::dict::archive::supplies_terms(&archive.0));
+
+        let out = TempDbGuard(out_path("kanji"));
+        build(std::slice::from_ref(&archive.0), &[], &out.0, &|_| {}).unwrap();
+        let dict = SqliteDictionary::open(&out.0).unwrap();
+        let hover = LookupEngine::new(Deconjugator::new(Vec::new())).run(&dict, "食").unwrap();
+        assert!(hover.is_empty());
+
+        let hits = crate::lookup::engine::kanji_hits(&dict, "食").unwrap();
+        assert_eq!(Some("食"), hits[0].written.as_deref());
+        let text = hits[0].entry.glosses().join("\n");
+        for part in ["On: ショク、ジキ", "Kun: く.う", "eat", "food", "Stroke count: 9"] {
+            assert!(text.contains(part), "{text}");
+        }
+        assert!(!text.contains("1472"), "{text}");
     }
 
     #[test]

@@ -12,6 +12,7 @@
     popupPlaced,
     popupScrolled,
     popupSelectionToggled,
+    termAudio,
   } from './lib/api';
   import { popupFontFamily } from './lib/popupFont';
   import type {
@@ -47,6 +48,50 @@
   let lastHoverQuery: string | null = null;
   let hoverOver = false;
   let measureToken = 0;
+  let audioState = $state<'idle' | 'loading' | 'playing' | 'none' | 'error'>('idle');
+  let audioToken = 0;
+  let player: HTMLAudioElement | null = null;
+
+  const AUDIO_LABELS = {
+    idle: 'Play',
+    loading: 'Loading...',
+    playing: 'Playing',
+    none: 'No audio',
+    error: 'Audio failed',
+  };
+
+  function stopAudio() {
+    ++audioToken;
+    player?.pause();
+    player = null;
+    audioState = 'idle';
+  }
+
+  async function playAudio(): Promise<void> {
+    const card = show?.presentation.top;
+    if (!show?.audio_url || !card) return;
+    stopAudio();
+    const token = audioToken;
+    audioState = 'loading';
+    try {
+      const url = await termAudio(show.audio_url, card.expression, card.reading ?? '');
+      if (token !== audioToken) return;
+      if (!url) {
+        audioState = 'none';
+        return;
+      }
+      player = new Audio(url);
+      player.onended = () => {
+        if (token === audioToken) audioState = 'idle';
+      };
+      await player.play();
+      if (token === audioToken) audioState = 'playing';
+    } catch (err) {
+      if (token !== audioToken) return;
+      console.error('[chibipop audio]', err);
+      audioState = 'error';
+    }
+  }
   let measured: { id: number; w: number; view_h: number; content_h: number } | null = null;
 
   function isKanji(ch: string): boolean {
@@ -158,6 +203,11 @@
           `<button type="button" class="action-btn" data-chibipop-action="anki_edit_add"${anki.disabled ? ' disabled' : ''} title="Edit & Add">Edit &amp; Add</button>`,
         );
       }
+    }
+    if (payload.audio_url) {
+      btns.push(
+        `<button type="button" class="action-btn action-audio" data-chibipop-action="play_audio" title="Play the recording"${audioState === 'loading' ? ' disabled' : ''}>${AUDIO_LABELS[audioState]}</button>`,
+      );
     }
     if (payload.actions_enabled) {
       btns.push(
@@ -423,7 +473,9 @@
       const idxRaw = actionEl.dataset.chibipopIndex;
       const index = idxRaw !== undefined && idxRaw !== '' ? Number(idxRaw) : null;
       if (action) {
-        if (action === 'drill_down') {
+        if (action === 'play_audio') {
+          void playAudio();
+        } else if (action === 'drill_down') {
           popupAction(
             action,
             payload,
@@ -446,7 +498,7 @@
       e.preventDefault();
       const href = link.getAttribute('href') ?? '';
       if (href.startsWith('?query=')) {
-        const query = decodeURIComponent(href.slice('?query='.length));
+        const query = decodeURIComponent(href.slice('?query='.length).split('&')[0]);
         if (query) {
           popupAction('drill_down', query, null, popupDepth, localX, localY).catch(() => {});
         }
@@ -467,10 +519,12 @@
   onMount(() => {
     window.chibipop = {
       getState: () => show,
-      action: (action, payload, index) => popupAction(action, payload, index, popupDepth),
+      action: (action, payload, index) =>
+        action === 'play_audio' ? playAudio() : popupAction(action, payload, index, popupDepth),
       addNote: () => popupAction('anki_add', null, null, popupDepth),
       editAndAdd: () => popupAction('anki_edit_add', null, null, popupDepth),
       copyTerm: () => popupAction('copy_term', null, null, popupDepth),
+      playAudio,
       sentenceSearch: () => popupAction('sentence_search', null, null, popupDepth),
       pickScreenshot: () => popupAction('pick_screenshot', null, null, popupDepth),
       snipLookup: () => popupAction('snip_lookup', null, null, popupDepth),
@@ -495,6 +549,7 @@
     let lastUpdate: PopupUpdatePayload | null = null;
 
     function display(payload: PopupShowPayload | null) {
+      stopAudio();
       ++measureToken;
       measured = null;
       ro?.disconnect();
@@ -718,6 +773,17 @@
                   Edit &amp; Add
                 </button>
               {/if}
+            {/if}
+            {#if show.audio_url && topCard}
+              <button
+                type="button"
+                class="action-btn action-audio"
+                title="Play the recording"
+                disabled={audioState === 'loading'}
+                onclick={() => void playAudio()}
+              >
+                {AUDIO_LABELS[audioState]}
+              </button>
             {/if}
             {#if show.actions_enabled}
               <button

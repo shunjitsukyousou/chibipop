@@ -65,6 +65,7 @@
   import ShortcutsTab from './lib/tabs/ShortcutsTab.svelte';
   import SimpleSetupTab from './lib/tabs/SimpleSetupTab.svelte';
   import UpdateTab from './lib/tabs/UpdateTab.svelte';
+  import WordsTab from './lib/tabs/WordsTab.svelte';
 
   const MAX_LOG_CHARS = 120_000;
   const QUICK_SETUP_TABS = TABS.filter((t) => t.group === 'Quick Setup');
@@ -113,6 +114,7 @@
     | {
         mode: 'search';
         expression: string;
+        reading: string;
         deck: string;
         model: string;
         fields: [string, string][];
@@ -316,6 +318,7 @@
         pitch: detail.pitch_html ?? '',
         pitch_html: detail.pitch_html ?? '',
         frequency: detail.frequency ?? '',
+        audio: '[audio]',
       };
 
       const fields: [string, string][] =
@@ -335,6 +338,7 @@
       ankiEditorSession = {
         mode: 'search',
         expression: detail.expression,
+        reading: detail.reading ?? '',
         deck: ankiCfg?.deck ?? '',
         model: ankiCfg?.model ?? '',
         fields,
@@ -687,7 +691,7 @@
         ankiEditorSession = null;
         setStatus(`Submitted Anki card for "${session.expression}".`, false);
       } else {
-        const msg = await writeEditedAnkiCard(session.expression, fields);
+        const msg = await writeEditedAnkiCard(session.expression, session.reading, fields);
         ankiEditorSession = null;
         session.resolve(msg);
       }
@@ -937,6 +941,19 @@
                 ankiEnabled={state.cfg.anki.enabled}
                 initialSentence={pendingSentence}
                 onConsumedInitialSentence={() => (pendingSentence = null)}
+              />
+            {:else if activeTab === 'frequent-words'}
+              <WordsTab
+                cfg={state.cfg}
+                language={state.cfg.ocr.language}
+                themeName={state.cfg.popup.theme}
+                customCss={state.cfg.popup.theme === 'custom' ? popupAssets.css : ''}
+                customHtml={state.cfg.popup.theme === 'custom' ? popupAssets.html : ''}
+                customJs={state.cfg.popup.theme === 'custom' ? popupAssets.js : ''}
+                ankiEnabled={state.cfg.anki.enabled}
+                overriddenFields={activeProfile?.overridden_fields ?? []}
+                onResetOverride={(path) => handleProfileAction({ kind: 'reset_override', path })}
+                onDirty={markDirty}
               />
             {:else if activeTab === 'popup'}
               <PopupTab

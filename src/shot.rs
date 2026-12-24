@@ -23,6 +23,8 @@ pub struct ShotPlan {
     /// The Anki fields that receive the picture.
     pub picture_fields: Vec<String>,
     pub encoding: Encoding,
+    /// The address of term recordings.
+    pub audio_url: String,
 }
 
 /// How [`encode`] writes the picture.
@@ -83,7 +85,14 @@ pub fn plan_manual(
         .filter(|m| m.source == "screenshot" || m.source.contains("{screenshot}"))
         .map(|m| m.anki_field.clone())
         .collect();
-    ShotPlan { expr, fields, path, picture_fields, encoding }
+    ShotPlan {
+        expr,
+        fields,
+        path,
+        picture_fields,
+        encoding,
+        audio_url: cfg.popup.audio_url.clone(),
+    }
 }
 
 /// Encodes top-down BGRA8 pixels as the plan asks.
@@ -130,11 +139,13 @@ pub fn save_and_add(
         ),
         fields: plan.picture_fields.clone(),
     });
+    let mut fields = plan.fields.clone();
+    crate::audio::attach(&plan.audio_url, anki, &mut fields);
     crate::anki::write_note(
         &anki.url,
         &anki.deck,
         &anki.model,
-        &plan.fields,
+        &fields,
         &anki.field_map,
         picture.as_ref(),
         anki.overwrite_duplicates,
@@ -157,11 +168,14 @@ pub fn save_and_add_mapped(
         ),
         fields: plan.picture_fields.clone(),
     });
+    let mut mapped = mapped.to_vec();
+    let reading = plan.fields.get("reading").map_or("", String::as_str);
+    crate::audio::fill(&plan.audio_url, anki, &plan.expr, reading, &mut mapped);
     crate::anki::write_mapped_note(
         &anki.url,
         &anki.deck,
         &anki.model,
-        mapped,
+        &mapped,
         picture.as_ref(),
         anki.overwrite_duplicates,
         &plan.expr,

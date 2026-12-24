@@ -43,6 +43,7 @@ const FIELD_SOURCES: &[&str] = &[
     "frequency",
     "sentence",
     "screenshot",
+    "audio",
 ];
 
 const OCR_CANDIDATES: &[(&str, &str)] = &[
@@ -1703,9 +1704,9 @@ pub fn search_add_to_anki(
     glossary_html: String,
     edit_before_add: bool,
 ) -> Result<String, String> {
-    let anki_cfg = {
+    let (anki_cfg, audio_url) = {
         let inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
-        inner.form.cfg.anki.clone()
+        (inner.form.cfg.anki.clone(), inner.form.cfg.popup.audio_url.clone())
     };
     if !anki_cfg.enabled {
         return Err("Anki integration is disabled in Settings.".to_string());
@@ -1728,6 +1729,7 @@ pub fn search_add_to_anki(
     if let Some(s) = sentence.filter(|v| !v.is_empty()) {
         fields.insert("sentence".to_string(), s);
     }
+    crate::audio::attach(&audio_url, &anki_cfg, &mut fields);
     let result = if edit_before_add || anki_cfg.edit_before_add {
         let preview = anki::preview_mapped_fields(&fields, &anki_cfg.field_map);
         let Some(mapped) = crate::ui::anki_editor::edit_fields_modal(&expression, &preview) else {
@@ -1760,6 +1762,59 @@ pub fn search_add_to_anki(
     }
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct FrequentWordsDto {
+    pub words: Vec<chibipop::words::Counted>,
+    /// Set when Anki could not report the existing cards.
+    pub anki_error: Option<String>,
+}
+
+/// Lists the words that the user keeps looking up, without those in Anki.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn frequent_words(state: State<'_, AppState>, min_days: u32) -> Result<FrequentWordsDto, String> {
+    let anki_cfg = {
+        let inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
+        inner.form.cfg.anki.clone()
+    };
+    let path = state.dict_path.with_file_name(chibipop::words::FILE);
+    let mut words = chibipop::words::list(&path, min_days).map_err(|e| format!("{e:#}"))?;
+    let mut anki_error = None;
+    if anki_cfg.enabled && !words.is_empty() {
+        let expressions: Vec<&str> = words.iter().map(|w| w.word.expression.as_str()).collect();
+        match anki::find_duplicates(
+            &anki_cfg.url, &anki_cfg.deck, &anki_cfg.model, &expressions, &anki_cfg.field_map,
+        ) {
+            Ok(known) => words.retain(|w| !known.contains(&w.word.expression)),
+            Err(e) => anki_error = Some(format!("{e:#}")),
+        }
+    }
+    Ok(FrequentWordsDto { words, anki_error })
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn forget_frequent_word(
+    state: State<'_, AppState>,
+    expression: String,
+    reading: String,
+) -> Result<(), String> {
+    let path = state.dict_path.with_file_name(chibipop::words::FILE);
+    chibipop::words::forget(&path, &expression, &reading).map_err(|e| format!("{e:#}"))
+}
+
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn clear_frequent_words(state: State<'_, AppState>) -> Result<(), String> {
+    let path = state.dict_path.with_file_name(chibipop::words::FILE);
+    chibipop::words::clear(&path).map_err(|e| format!("{e:#}"))
+}
+
+/// Returns the recording of a term as a data URL.
+#[tauri::command(async, rename_all = "snake_case")]
+pub fn term_audio(address: String, term: String, reading: String) -> Result<Option<String>, String> {
+    crate::audio::fetch(&address, &term, &reading)
+        .map(|clip| clip.map(|clip| clip.data_url()))
+        .map_err(|e| format!("{e:#}"))
+}
+
 #[tauri::command(async, rename_all = "snake_case")]
 pub fn submit_anki_editor(
     state: State<'_, AppState>,
@@ -1782,15 +1837,17 @@ pub fn submit_anki_editor(
 pub fn write_edited_anki_card(
     state: State<'_, AppState>,
     expression: String,
-    fields: Vec<(String, String)>,
+    reading: String,
+    mut fields: Vec<(String, String)>,
 ) -> Result<String, String> {
-    let anki_cfg = {
+    let (anki_cfg, audio_url) = {
         let inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
-        inner.form.cfg.anki.clone()
+        (inner.form.cfg.anki.clone(), inner.form.cfg.popup.audio_url.clone())
     };
     if !anki_cfg.enabled {
         return Err("Anki integration is disabled in Settings.".to_string());
     }
+    crate::audio::fill(&audio_url, &anki_cfg, &expression, &reading, &mut fields);
     let result = anki::write_mapped_note(
         &anki_cfg.url,
         &anki_cfg.deck,

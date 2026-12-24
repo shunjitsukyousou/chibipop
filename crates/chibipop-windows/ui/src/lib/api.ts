@@ -5,6 +5,7 @@ import type {
   ApplyResultDto,
   CssDocumentDto,
   DraftUpdateDto,
+  FrequentWordsDto,
   HookAction,
   HookStatus,
   LogUpdateEvent,
@@ -211,10 +212,12 @@ export function submitAnkiEditor(
 
 export function writeEditedAnkiCard(
   expression: string,
+  reading: string,
   fields: [string, string][],
 ): Promise<string> {
   return invoke<string>('write_edited_anki_card', {
     expression,
+    reading,
     fields,
   });
 }
@@ -283,6 +286,23 @@ export async function popupPlaced(payload: {
   content_h: number;
 }): Promise<void> {
   return invoke<void>('popup_placed', { payload });
+}
+
+export function frequentWords(minDays: number): Promise<FrequentWordsDto> {
+  return invoke<FrequentWordsDto>('frequent_words', { min_days: minDays });
+}
+
+export function forgetFrequentWord(expression: string, reading: string): Promise<void> {
+  return invoke<void>('forget_frequent_word', { expression, reading });
+}
+
+export function clearFrequentWords(): Promise<void> {
+  return invoke<void>('clear_frequent_words');
+}
+
+/** Returns the recording as a data URL, or null when no source has one. */
+export function termAudio(address: string, term: string, reading: string): Promise<string | null> {
+  return invoke<string | null>('term_audio', { address, term, reading });
 }
 
 export function popupAction(
