@@ -40,7 +40,7 @@ On Windows, `chibipop.exe` is a single binary with an embedded Tauri v2 and Svel
 ## What you need
 
 - Windows 10 or 11, or Linux with a Wayland desktop (Hyprland, Sway, or KDE Plasma).
-- Windows: Japanese optical character recognition (OCR) in Windows Settings under Time & language, or MeikiOCR (1-click install inside chibipop).
+- Windows: Japanese optical character recognition (OCR) in Windows Settings under Time & language, [little-ocr](https://github.com/stellarie/little-ocr) (pure-Rust CPU-only plugin, ~3.8 MiB models, ~3.6 MB RAM, zero Python/PyTorch/ONNX, 93.85% `vn_benchmark` accuracy), MeikiOCR (1-click install inside chibipop), or weipomu-ocr (included).
 - Linux: a Japanese font such as Noto Sans CJK, GNU C Library (glibc) 2.39 or newer, and `libstdc++` with `GLIBCXX_3.4.31`.
 - A dictionary. chibipop includes no dictionary. On Windows, **Quick Setup** can download the recommended dictionaries. To add one yourself, download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
 - Optional: Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on to create flashcards.
@@ -119,7 +119,9 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Google Lens** | Windows only. An online text reader for Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
 | **Chosen programs** | Windows only. Limits screen lookup to the programs that you pick. |
 | **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |
+| **little-ocr Plugin** | Pure-Rust, CPU-only OCR plugin powered by [little-ocr](https://github.com/stellarie/little-ocr). Uses ~3.8 MiB of models and ~3.6 MB RAM with zero Python, PyTorch, or ONNX Runtime, reaching 93.85% end-to-end `vn_benchmark` accuracy. See [Plugins](docs/PLUGINS.md) and [Benchmarks](docs/BENCHMARKS.md). |
 | **1-Click MeikiOCR** | Windows only. Opt-in `Install meikiocr` button in its Extensions row. Uses 64-bit Python 3.10–3.13 or `uv`, creates a local `.venv`, pre-warms the Hugging Face cache, and syncs `ocr.engine`. |
+| **weipomu-ocr** | Windows only. A Japanese OCR engine for visual novels. It is included and needs no Python and no download. Enable it on the **Extensions** tab. |
 | **Updater & Diagnostics** | Full multi-file Windows self-updater that preserves user files and provides **Restart now**. Includes Live Logs and System Diagnostics (CPU, RAM, GPU, and Processes). |
 | **Extras** | Selected-text lookup, screen-area text copy, and per-use Profiles. |
 
@@ -187,6 +189,6 @@ cargo test --workspace --exclude chibipop-windows
 
 GPL-3.0-or-later © stellarie. Made with ♡ (≧∀≦)
 
-The Linux build includes the [meikiocr](https://github.com/rtr46/meikiocr) models under LGPL-3.0. See [`LICENSE.md`](crates/chibipop-linux/models/meiki/LICENSE.md). Both builds include the IPADIC model for Japanese analysis. See [`COPYING`](data/ipadic/COPYING) and [`NOTICE`](data/ipadic/NOTICE). chibipop includes no dictionaries. Each dictionary has its own license.
+The Linux build includes the [meikiocr](https://github.com/rtr46/meikiocr) models under LGPL-3.0. See [`LICENSE.md`](crates/chibipop-linux/models/meiki/LICENSE.md). The Windows build includes [weipomu-ocr](plugins/weipomu-ocr/), a separate program that is not under the GPL. Its author allows its use with chibipop only. See its [`LICENSE.md`](plugins/weipomu-ocr/LICENSE.md). Both builds include the IPADIC model for Japanese analysis. See [`COPYING`](data/ipadic/COPYING) and [`NOTICE`](data/ipadic/NOTICE). chibipop includes no dictionaries. Each dictionary has its own license.
 
 The recommended dictionary list and its download checks are adapted from [Hachidori](https://github.com/bee-san/hachidori) (GPL-3.0-or-later).

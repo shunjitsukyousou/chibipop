@@ -66,6 +66,7 @@ pub fn recognise(engine: &OcrEngine, buf: &[u8], w: i32, h: i32) -> Result<Vec<O
             words.push(OcrWord {
                 text: word.Text()?.to_string(),
                 rect: word_rect_to_input(r.X, r.Y, r.Width, r.Height),
+                candidates: Vec::new(),
             });
         }
         if !words.is_empty() {
@@ -243,7 +244,10 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "requires desktop WinRT OCR runtime"]
     fn refused_language_change_reports_the_engine_language_that_remains_active() {
+        // SAFETY: Initializes WinRT on this test thread before calling WinRT OCR APIs.
+        let _ = unsafe { RoInitialize(RO_INIT_MULTITHREADED) };
         let Some(tag) = OcrEngine::AvailableRecognizerLanguages().ok()
             .and_then(|languages| languages.into_iter().next())
             .and_then(|language| language.LanguageTag().ok()) else {

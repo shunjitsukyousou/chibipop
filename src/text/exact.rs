@@ -53,6 +53,7 @@ impl ExactText {
                 cursor_byte_offset: self.byte_offset(),
                 anchor,
                 geom,
+                candidates: Vec::new(),
             },
             orientation: if self.vertical { Orientation::Vertical } else { Orientation::Horizontal },
         })

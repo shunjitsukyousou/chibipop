@@ -1151,9 +1151,7 @@ fn merge_shared_form(
 ) {
     let has_lookup_bind = form
         .catalog
-        .binds
-        .iter()
-        .any(|b| b.enabled && b.action == crate::config::BindAction::Lookup);
+        .has_active_lookup_bind(crate::config::Platform::current());
     if has_lookup_bind {
         catalog.live_lookup = false;
     } else if form.cfg.trigger.mode != form.baseline_cfg.trigger.mode {

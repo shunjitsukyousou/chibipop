@@ -28,7 +28,7 @@ struct Remote(Rc<Cell<usize>>);
 impl OcrEngine for Remote {
     fn recognise(&self, _: &[u8], _: i32, _: i32) -> Result<Vec<OcrLine>> {
         self.0.set(self.0.get() + 1);
-        let word = |text: &str, x, y| OcrWord { text: text.into(), rect: PhysRect { x, y, w: 40, h: 40 } };
+        let word = |text: &str, x, y| OcrWord { text: text.into(), rect: PhysRect { x, y, w: 40, h: 40 }, candidates: Vec::new() };
         Ok(vec![
             OcrLine { words: vec![word("宿", 100, 100), word("舎", 140, 100)] },
             OcrLine { words: vec![word("学", 100, 400), word("校", 140, 400)] },
