@@ -106,17 +106,40 @@
                 src = ./.;
                 cargoLock.lockFile = ./Cargo.lock;
 
+                # The settings and search pages. A change to pnpm-lock.yaml
+                # needs a new hash: `nix build` prints it.
+                pnpmRoot = "crates/chibipop-windows/ui";
+                pnpmDeps = pkgs.fetchPnpmDeps {
+                  pname = "chibipop-ui";
+                  inherit version;
+                  src = ./crates/chibipop-windows/ui;
+                  pnpm = pkgs.pnpm_11;
+                  fetcherVersion = 4;
+                  hash = "sha256-ucrdeiZYGSGQfrGxD+mmCW1cmD/7Alxw6nFVw0CtNCk=";
+                };
+                preBuild = ''
+                  pnpm --dir crates/chibipop-windows/ui build
+                '';
+
                 cargoBuildFlags = [
                   "-p"
                   "chibipop-linux"
                   "--no-default-features"
                   "--features"
-                  "system-onnxruntime"
+                  "system-onnxruntime,shared-ui"
                 ];
                 doCheck = false;
 
-                nativeBuildInputs = [ pkgs.makeWrapper ];
-                buildInputs = libraries;
+                nativeBuildInputs = [
+                  pkgs.makeWrapper
+                  pkgs.nodejs
+                  pkgs.pkg-config
+                  pkgs.pnpm_11
+                  pkgs.pnpmConfigHook
+                  pkgs.wrapGAppsHook3
+                ];
+                buildInputs = libraries ++ [ pkgs.webkitgtk_4_1 ];
+                dontWrapGApps = true;
 
                 postInstall = ''
                   install -Dm644 data/ipadic/system.dic data/ipadic/COPYING \
@@ -141,8 +164,13 @@
                     "$out/share/licenses/chibipop/LICENSE"
                   install -Dm644 crates/chibipop-linux/models/meiki/LICENSE.md \
                     "$out/share/licenses/chibipop/LICENSE.models.md"
+                '';
 
+                # chibipop starts chibipop-ui, which inherits this environment.
+                # A wrapper around chibipop-ui itself would hide its name.
+                preFixup = ''
                   wrapProgram "$out/bin/chibipop" \
+                    "''${gappsWrapperArgs[@]}" \
                     --prefix LD_LIBRARY_PATH : "${libraryPath}" \
                     --set XKB_CONFIG_ROOT "${xkbConfigRoot}"
                 '';
@@ -164,7 +192,10 @@
               devShell = pkgs.mkShell {
                 packages = [
                   devToolchain
+                  pkgs.nodejs
                   pkgs.pkg-config
+                  pkgs.pnpm_11
+                  pkgs.webkitgtk_4_1
                   pkgs.xkeyboard_config
                 ]
                 ++ libraries;

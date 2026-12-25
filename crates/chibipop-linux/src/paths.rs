@@ -227,12 +227,20 @@ pub fn exec_path() -> std::io::Result<PathBuf> {
             return Ok(appimage);
         }
     }
-    let exe = std::env::current_exe()?;
-    // Generated commands always name the daemon.
-    Ok(match exe.file_name() {
-        Some(name) if name == UI_COMMAND => exe.with_file_name(COMMAND),
+    Ok(launcher(std::env::current_exe()?))
+}
+
+/// Maps a program file to the command that starts the daemon.
+///
+/// Nixpkgs moves the real file to `.chibipop-wrapped`. Without its wrapper
+/// the program cannot find its libraries.
+fn launcher(exe: PathBuf) -> PathBuf {
+    match exe.file_name() {
+        Some(name) if name == UI_COMMAND || name == ".chibipop-wrapped" => {
+            exe.with_file_name(COMMAND)
+        }
         _ => exe,
-    })
+    }
 }
 
 /// [`exec_path`] for text a user will paste, with [`COMMAND`] as the
@@ -341,6 +349,14 @@ pub fn display_name() -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_commands_name_the_daemon_launcher() {
+        for name in ["chibipop", "chibipop-ui", ".chibipop-wrapped"] {
+            assert_eq!(Path::new("/nix/bin/chibipop"), launcher(Path::new("/nix/bin").join(name)));
+        }
+        assert_eq!(Path::new("/opt/custom"), launcher(PathBuf::from("/opt/custom")));
+    }
 
     fn env_with_home() -> Env {
         Env {
