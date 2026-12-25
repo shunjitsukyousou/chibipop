@@ -43,12 +43,16 @@ die() {
 magic=$(od -An -N4 -tx1 -- "$binary" | tr -d ' \n')
 [[ $magic == 7f454c46 ]] || die "$binary is not an ELF binary (magic $magic)"
 
+ui=$(dirname -- "$binary")/chibipop-ui
+[[ -x $ui ]] || die "no settings window at $ui - build with --features chibipop-linux/shared-ui"
+
 name="chibipop-$version-linux-x64"
 stage="$out/$name"
 rm -rf -- "$stage"
 mkdir -p -- "$stage/data" "$stage/data/ipadic" "$stage/models/meiki" "$stage/extras"
 
 install -m755 -- "$binary" "$stage/chibipop"
+install -m755 -- "$ui" "$stage/chibipop-ui"
 install -m644 -- "$repo/README.md" "$repo/LICENSE" "$stage/"
 # The offline-first runtime needs the decoded IPADIC model. Keep its license
 # files beside the model. The script checks the staged files with the same

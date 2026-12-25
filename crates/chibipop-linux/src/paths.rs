@@ -207,6 +207,9 @@ pub fn config_home(env: &Env) -> Option<PathBuf> {
 /// cannot be identified.
 pub const COMMAND: &str = "chibipop";
 
+/// The settings window program, installed beside [`COMMAND`].
+pub const UI_COMMAND: &str = "chibipop-ui";
+
 /// The binary a generated launcher or command snippet should name: the
 /// AppImage itself when running from one (`current_exe` inside an
 /// AppImage points into a `/tmp` mount that is gone by the next login),
@@ -224,7 +227,12 @@ pub fn exec_path() -> std::io::Result<PathBuf> {
             return Ok(appimage);
         }
     }
-    std::env::current_exe()
+    let exe = std::env::current_exe()?;
+    // Generated commands always name the daemon.
+    Ok(match exe.file_name() {
+        Some(name) if name == UI_COMMAND => exe.with_file_name(COMMAND),
+        _ => exe,
+    })
 }
 
 /// [`exec_path`] for text a user will paste, with [`COMMAND`] as the

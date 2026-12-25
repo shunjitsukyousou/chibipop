@@ -1,4 +1,6 @@
 <script lang="ts">
+  import LinuxBindsCard from '../components/LinuxBindsCard.svelte';
+  import { chordOf, platform } from '../platform';
   import ShortcutRecorder from '../ShortcutRecorder.svelte';
   import { activation, assignKey, lookupMode, shortcutConflicts } from '../shortcuts';
   import { BIND_ACTIONS } from '../layout';
@@ -162,14 +164,14 @@
                   onchange={(e) =>
                     updateBind(i, { action: (e.currentTarget as HTMLSelectElement).value as BindAction })}
                 >
-                  {#each BIND_ACTIONS as act}
+                  {#each BIND_ACTIONS.filter((a) => !platform.linux || a.value !== 'hook-game') as act}
                     <option value={act.value}>{act.label}</option>
                   {/each}
                 </select>
               </td>
               <td>
                 <ShortcutRecorder
-                  value={bind.windows}
+                  value={chordOf(bind)}
                   conflict={conflicts.ids.has(bind.id)}
                   onChange={key => updateBind(i, assignKey(bind, key))}
                 />
@@ -260,6 +262,10 @@
     </div>
   </div>
 </section>
+
+{#if platform.linux}
+  <LinuxBindsCard {binds} />
+{/if}
 
 <style>
   .shortcuts-table {
