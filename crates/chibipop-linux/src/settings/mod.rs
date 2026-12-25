@@ -30,6 +30,11 @@ use chibipop::present::DictInfo;
 use std::path::Path;
 
 pub fn run(paths: Paths) -> Result<()> {
+    if let Some(mut ui) = shared_ui(&paths) {
+        // `exec` returns only when it fails.
+        let e = std::os::unix::process::CommandExt::exec(&mut ui);
+        eprintln!("chibipop: starting {} failed: {e}", paths::UI_COMMAND);
+    }
     let display = wayland::display_name()?;
     let runtime_dir = paths.runtime_dir()?;
 
@@ -150,4 +155,27 @@ fn read_dicts(db: &Path) -> Vec<DictInfo> {
         return Vec::new();
     };
     dictionary.dicts().unwrap_or_default()
+}
+
+/// Returns the command for the shared window, or `None` when it cannot load.
+///
+/// The `--check` run fails when WebKitGTK is not installed.
+fn shared_ui(paths: &Paths) -> Option<std::process::Command> {
+    use std::process::{Command, Stdio};
+    let ui = std::env::current_exe().ok()?.with_file_name(paths::UI_COMMAND);
+    if !ui.is_file() {
+        return None;
+    }
+    let loads = Command::new(&ui)
+        .arg("--check")
+        .stdout(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success());
+    if !loads {
+        eprintln!("chibipop: install webkit2gtk-4.1 for the new settings window; opening the basic one");
+        return None;
+    }
+    let mut command = Command::new(ui);
+    command.arg("--config").arg(&paths.config_file);
+    Some(command)
 }

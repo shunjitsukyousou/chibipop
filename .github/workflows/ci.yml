@@ -149,6 +149,28 @@ jobs:
         with:
           shared-key: linux
 
+      - name: Install WebKitGTK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: 'pnpm'
+          cache-dependency-path: crates/chibipop-windows/ui/pnpm-lock.yaml
+
+      - name: Build the shared UI
+        run: |
+          pnpm --dir crates/chibipop-windows/ui install --frozen-lockfile
+          pnpm --dir crates/chibipop-windows/ui build
+
       - name: Tests, three times
         shell: bash
         run: |
@@ -196,12 +218,14 @@ jobs:
           fi
 
       - name: Release build
-        run: cargo build --release --workspace --exclude chibipop-windows
+        run: cargo build --release --workspace --exclude chibipop-windows --features chibipop-linux/shared-ui
 
       - uses: actions/upload-artifact@v4
         with:
           name: chibipop-dev-linux-x64
-          path: target/release/chibipop
+          path: |
+            target/release/chibipop
+            target/release/chibipop-ui
           if-no-files-found: error
 
   bless-geometry-goldens:

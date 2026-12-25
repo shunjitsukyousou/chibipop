@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { copyText } from '../platform';
   interface Props {
     logs: string;
     onCopyStatus: (text: string) => void;
@@ -27,7 +28,7 @@
 
   async function copyLogs() {
     try {
-      await navigator.clipboard.writeText(logs);
+      if (!(await copyText(logs))) throw new Error('copy failed');
       onCopyStatus('Logs copied to clipboard.');
     } catch {
       onCopyStatus('Could not copy logs to clipboard.');

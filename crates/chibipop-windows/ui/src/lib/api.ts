@@ -3,10 +3,12 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AnkiDetectDto,
   ApplyResultDto,
+  Bind,
   CssDocumentDto,
   DraftUpdateDto,
   HookAction,
   HookStatus,
+  LinuxBindsDto,
   LogUpdateEvent,
   MeikiocrProgressEvent,
   MeikiocrResultDto,
@@ -37,6 +39,22 @@ import type {
 
 export function getInitialState(): Promise<SettingsStateDto> {
   return invoke<SettingsStateDto>('get_initial_state');
+}
+
+export function linuxBinds(binds: Bind[]): Promise<LinuxBindsDto> {
+  return invoke<LinuxBindsDto>('linux_binds', { binds });
+}
+
+export function linuxAutostart(): Promise<boolean | null> {
+  return invoke<boolean | null>('linux_autostart');
+}
+
+export function linuxSetAutostart(on: boolean): Promise<void> {
+  return invoke('linux_set_autostart', { on });
+}
+
+export function openLink(url: string): Promise<void> {
+  return invoke('open_link', { url });
 }
 
 export function listOpenApps(): Promise<OpenAppDto[]> {

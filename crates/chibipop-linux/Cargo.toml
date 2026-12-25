@@ -15,6 +15,14 @@ path = "src/main.rs"
 # gate, and cargo cannot link an integration test against a bin
 # target - so the adapter grows a thin lib face carrying exactly that
 # module. The bin stays the product; the lib exists for `tests/`.
+# The settings window. It is a program of its own, so the daemon never
+# links WebKitGTK. Its modules are tested through `chibipop`.
+[[bin]]
+name = "chibipop-ui"
+path = "src/ui.rs"
+test = false
+required-features = ["shared-ui"]
+
 [lib]
 name = "chibipop_linux"
 path = "src/lib.rs"
@@ -32,6 +40,9 @@ path = "src/lib.rs"
 default = ["bundled-onnxruntime"]
 bundled-onnxruntime = ["ort/download-binaries", "ort/tls-rustls"]
 system-onnxruntime = ["ort/load-dynamic"]
+# Builds `chibipop-ui`. Needs WebKitGTK headers and the built Svelte UI, so
+# a plain source build leaves it out and keeps the basic window.
+shared-ui = ["dep:tauri", "dep:tauri-plugin-dialog", "dep:tauri-build"]
 
 # The OCR quality gate: 152 corpus crops through three ONNX
 # sessions. `test = false` keeps it out of the default `cargo test` sweep
@@ -104,7 +115,14 @@ smithay-client-toolkit.workspace = true
 tiny-skia.workspace = true
 cosmic-text.workspace = true
 
+serde.workspace = true
 serde_json.workspace = true
+tauri = { workspace = true, features = ["custom-protocol"], optional = true }
+tauri-plugin-dialog = { workspace = true, optional = true }
+
+[target.'cfg(target_os = "linux")'.build-dependencies]
+tauri-build = { workspace = true, optional = true }
+
 # The OCR fixture gate reads the committed corpus manifest and mirrors the
 # harness's NFKC normalisation; nothing in the shipped adapter needs them.
 [target.'cfg(target_os = "linux")'.dev-dependencies]

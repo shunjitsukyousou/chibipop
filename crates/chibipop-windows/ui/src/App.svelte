@@ -29,9 +29,11 @@
     reloadFromDisk,
     repairDictionaryDb,
     submitAnkiEditor,
+    openLink,
     takePendingSentence,
     writeEditedAnkiCard,
   } from './lib/api';
+  import { platform } from './lib/platform';
   import { TAB_GROUPS, TABS, type NavTabId } from './lib/layout';
   import type {
     Bind,
@@ -67,6 +69,20 @@
   import UpdateTab from './lib/tabs/UpdateTab.svelte';
 
   const MAX_LOG_CHARS = 120_000;
+  /** Linux has no backend for these pages yet. */
+  const WINDOWS_ONLY: NavTabId[] = [
+    'game-text', 'extensions', 'dictionary-search', 'sentence-search',
+  ];
+  const shown = (id: NavTabId) => !platform.linux || !WINDOWS_ONLY.includes(id);
+
+  /** WebKitGTK does not open links in the browser by itself. */
+  function followLink(e: MouseEvent) {
+    const link = (e.target as Element).closest?.('a[target="_blank"]');
+    if (!platform.linux || !(link instanceof HTMLAnchorElement)) return;
+    e.preventDefault();
+    openLink(link.href).catch((err) => setStatus(String(err), true));
+  }
+
   const QUICK_SETUP_TABS = TABS.filter((t) => t.group === 'Quick Setup');
   const MIDDLE_GROUPS = TAB_GROUPS.filter(
     (g) => g !== 'Quick Setup' && g !== 'Search' && g !== 'Update',
@@ -185,6 +201,7 @@
   }
 
   function applyState(next: SettingsStateDto, preserveTab = true) {
+    platform.linux = next.platform === 'linux';
     state = next;
     screenshotResetTargets = false;
     if (next.pending_sentence && next.pending_sentence.trim().length > 0) {
@@ -719,6 +736,8 @@
   });
 </script>
 
+<svelte:window onclick={followLink} />
+
 {#if loadError}
   <div style="padding:24px;">
     <div class="banner error">
@@ -791,7 +810,7 @@
         </div>
 
         {#each MIDDLE_GROUPS as group}
-          {@const groupTabs = TABS.filter((t) => t.group === group)}
+          {@const groupTabs = TABS.filter((t) => t.group === group && shown(t.id))}
           {#if groupTabs.length > 0}
             <div class="nav-group">
               <div class="nav-group-title">{group}</div>
@@ -817,6 +836,7 @@
           {/if}
         {/each}
 
+        {#if !platform.linux}
         <div class="nav-group sidebar-footer-group">
           <div class="nav-group-title">Search</div>
           {#each SEARCH_TABS as tab (tab.id)}
@@ -830,6 +850,7 @@
             </button>
           {/each}
         </div>
+        {/if}
 
         <div class="nav-group sidebar-update-group">
           <div class="nav-group-title">Update</div>

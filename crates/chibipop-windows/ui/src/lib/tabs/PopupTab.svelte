@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platform } from '../platform';
   import { activation } from '../shortcuts';
   import type { Bind, ProfileSummaryDto, ResolvedConfig } from '../types';
 
@@ -66,6 +67,7 @@
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </optgroup>
+          {#if !platform.linux}
           <optgroup label="Themes">
             <option value="midnight-purple">Midnight Purple</option>
             <option value="ocean-breeze">Ocean Breeze</option>
@@ -78,8 +80,10 @@
             <option value="matcha-green">Matcha Green</option>
             <option value="gruvbox-dark">Gruvbox Dark</option>
           </optgroup>
+          {/if}
           <option value="custom">Custom</option>
         </select>
+        {#if !platform.linux}
         <button
           type="button"
           disabled={cfg.popup.theme !== 'custom'}
@@ -88,6 +92,7 @@
         >
           Open Popup Studio...
         </button>
+        {/if}
       </div>
     </div>
 
@@ -115,7 +120,7 @@
       </div>
       {#if fontMissing}
         <div class="inline-note">
-          Font "{cfg.popup.font}" is not installed on this system; Windows will fall back to Yu Gothic UI.
+          Font "{cfg.popup.font}" is not installed on this system; another Japanese font will replace it.
         </div>
       {/if}
     </div>

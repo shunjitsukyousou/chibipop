@@ -41,6 +41,8 @@ fn stub_binary(dir: &Path) -> PathBuf {
     let path = dir.join("chibipop-stub");
     std::fs::write(&path, b"\x7fELF stub binary, not a real one\n").unwrap();
     executable(&path);
+    let ui = dir.join("chibipop-ui");
+    std::fs::copy(&path, &ui).unwrap();
     path
 }
 
@@ -120,6 +122,7 @@ fn the_asset_extracts_to_a_tree_the_binary_can_find_its_models_in() {
     // Name each file because a user notices each missing file.
     for rel in [
         "chibipop",
+        "chibipop-ui",
         "data/ipadic/system.dic",
         "data/ipadic/COPYING",
         "data/ipadic/NOTICE",

@@ -457,8 +457,11 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   Users can swap keys in one Apply.
   Linux validates configured chords. Apply requests direct portal bindings where supported.
   Native compositor bindings remain external configuration.
-- Linux settings run as a separate `chibipop settings` process with iced. The daemon
-  contains no GUI toolkit.
+- Linux settings run in `chibipop-ui`, a separate program that shows the Svelte UI from
+  `crates/chibipop-windows/ui`. `chibipop settings` starts it, and falls back to an iced
+  window when WebKitGTK is absent. The daemon links no web toolkit.
+- `settings_view` in core owns the state and draft types that both backends exchange with
+  the UI. The UI reads `platform` from that state and hides what the platform lacks.
 - The shared `Config` and `SettingsForm` model lives in core. Both platform bins render
   widgets only.
 - Live-apply saves the configuration and sends `reload` over the control socket. Windows

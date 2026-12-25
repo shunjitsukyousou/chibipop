@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platform } from '../platform';
   import { onMount } from 'svelte';
   import { getSystemDiagnostics } from '../api';
   import type { ResolvedConfig, SystemDiagnosticsDto } from '../types';
@@ -97,7 +98,7 @@
         <span class="diag-value">
           {diagnostics ? diagnostics.process_count : '--'}
         </span>
-        <span class="diag-sub">daemon + UI + WebView2/plugins</span>
+        <span class="diag-sub">{platform.linux ? 'daemon + settings + search' : 'daemon + UI + WebView2/plugins'}</span>
       </div>
     </div>
 
