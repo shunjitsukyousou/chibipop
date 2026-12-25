@@ -10,6 +10,7 @@
     type PopupTheme,
     type Rgb,
   } from '../popupCssPreview';
+  import { copyText, platform } from '../platform';
   import { popupFontFamily } from '../popupFont';
   import type { SearchCardDto } from '../types';
 
@@ -118,7 +119,9 @@
       .join('');
   }
 
-  async function handleAnkiAdd(editBeforeAdd: boolean) {
+  async function handleAnkiAdd(edit: boolean) {
+    // Windows opens its own editor for this setting.
+    const editBeforeAdd = edit || (platform.linux && platform.ankiEditFirst);
     if (!ankiEnabled || ankiState === 'adding') return;
     ankiState = 'adding';
     statusMsg = editBeforeAdd ? 'Opening editor...' : 'Adding...';
@@ -174,7 +177,7 @@
 
   async function handleCopy() {
     try {
-      await navigator.clipboard.writeText(card.expression);
+      if (!(await copyText(card.expression))) throw new Error('Copy failed');
       copied = true;
       statusMsg = 'Copied!';
       statusIsError = false;

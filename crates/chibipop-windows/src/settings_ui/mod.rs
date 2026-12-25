@@ -3,7 +3,6 @@ mod dictionary;
 mod ipc;
 mod meikiocr;
 mod popup;
-mod search;
 mod text_window;
 
 use std::path::PathBuf;

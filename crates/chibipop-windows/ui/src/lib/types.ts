@@ -307,6 +307,7 @@ export interface SettingsStateDto {
   runtime_status: RuntimeStatusDto;
   logs: string;
   setup_warnings: SetupWarningsDto;
+  search_only: boolean;
   pending_sentence?: string | null;
 }
 

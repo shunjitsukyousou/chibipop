@@ -10,6 +10,8 @@
     customHtml?: string;
     customJs?: string;
     ankiEnabled?: boolean;
+    initialQuery?: string | null;
+    onConsumedInitialQuery?: () => void;
   }
 
   let {
@@ -19,15 +21,25 @@
     customHtml = '',
     customJs = '',
     ankiEnabled = false,
+    initialQuery = null,
+    onConsumedInitialQuery,
   }: Props = $props();
 
   let query = $state('');
   let loading = $state(false);
   let result = $state<SearchResultDto | null>(null);
   let invokeError = $state<string | null>(null);
+  let requestSeq = 0;
 
   let cards = $derived<SearchCardDto[]>(result?.cards ?? []);
   let displayError = $derived<string | null>(invokeError ?? result?.error ?? null);
+
+  $effect(() => {
+    if (!initialQuery?.trim()) return;
+    query = initialQuery.trim();
+    onConsumedInitialQuery?.();
+    queueMicrotask(runSearch);
+  });
 
   async function runSearch() {
     const trimmed = query.trim();
@@ -36,15 +48,18 @@
       invokeError = null;
       return;
     }
+    const seq = ++requestSeq;
     loading = true;
     invokeError = null;
     try {
-      result = await searchDictionary(trimmed);
+      const next = await searchDictionary(trimmed);
+      if (seq === requestSeq) result = next;
     } catch (err) {
+      if (seq !== requestSeq) return;
       invokeError = String(err);
       result = null;
     } finally {
-      loading = false;
+      if (seq === requestSeq) loading = false;
     }
   }
 

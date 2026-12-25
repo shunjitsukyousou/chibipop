@@ -53,6 +53,10 @@ export function linuxSetAutostart(on: boolean): Promise<void> {
   return invoke('linux_set_autostart', { on });
 }
 
+export function linuxPointer(inside: boolean): Promise<void> {
+  return invoke('linux_pointer', { inside });
+}
+
 export function openLink(url: string): Promise<void> {
   return invoke('open_link', { url });
 }

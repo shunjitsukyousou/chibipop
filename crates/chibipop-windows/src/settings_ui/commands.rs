@@ -4,12 +4,12 @@ use super::dictionary;
 use super::ipc::{ClientToDaemon, IpcClient, PopupAssetsDto, PopupShowPayload};
 use super::meikiocr;
 use super::popup;
-use super::search::{self, SearchResultDto, SentenceSearchDto};
 use chibipop::anki;
 use chibipop::config::{self, Bind, Platform, ResolvedConfig};
 use chibipop::library::{Library, Role};
 use chibipop::present::DictInfo;
 use chibipop::recommended;
+use chibipop::search_view::{self as search, SearchResultDto, SentenceSearchDto};
 use chibipop::settings_view::{
     self as view, default_popup_css, installed_recommended, sync_draft, AnkiDetectDto,
     DraftUpdateDto, OcrLanguageDto, PluginInfoDto, ProfileActionDto,
@@ -243,6 +243,7 @@ pub fn build_state_dto(state: &AppState, inner: &InnerState) -> SettingsStateDto
     view::build_state(view::View {
         mode: &state.mode,
         initial_tab: state.initial_tab.as_deref(),
+        search_only: false,
         form: &inner.form,
         dicts: &inner.dicts,
         dict_path: &state.dict_path,
@@ -1238,24 +1239,7 @@ pub fn search_add_to_anki(
     if !anki_cfg.enabled {
         return Err("Anki integration is disabled in Settings.".to_string());
     }
-    let reading_str = reading.unwrap_or_default();
-    let furigana = if !reading_str.is_empty() && reading_str != expression {
-        format!("{expression}[{reading_str}]")
-    } else {
-        expression.clone()
-    };
-    let mut fields = HashMap::from([
-        ("expression".to_string(), expression.clone()),
-        ("reading".to_string(), reading_str),
-        ("furigana".to_string(), furigana),
-        ("glossary".to_string(), glossary.clone()),
-        ("glossary_html".to_string(), glossary_html.clone()),
-        ("main_definition".to_string(), glossary),
-        ("main_definition_html".to_string(), glossary_html),
-    ]);
-    if let Some(s) = sentence.filter(|v| !v.is_empty()) {
-        fields.insert("sentence".to_string(), s);
-    }
+    let fields = search::card_fields(&expression, reading, sentence, glossary, glossary_html);
     let result = if edit_before_add || anki_cfg.edit_before_add {
         let preview = anki::preview_mapped_fields(&fields, &anki_cfg.field_map);
         let Some(mapped) = crate::ui::anki_editor::edit_fields_modal(&expression, &preview) else {
@@ -1281,11 +1265,7 @@ pub fn search_add_to_anki(
             anki_cfg.overwrite_duplicates,
         )
     };
-    match result {
-        Ok(anki::WriteResult::Added(_)) => Ok("Added to Anki".to_string()),
-        Ok(anki::WriteResult::Updated(_)) => Ok("Updated in Anki".to_string()),
-        Err(e) => Err(format!("{e:#}")),
-    }
+    search::describe_write(result)
 }
 
 #[tauri::command(async, rename_all = "snake_case")]
@@ -1328,11 +1308,7 @@ pub fn write_edited_anki_card(
         anki_cfg.overwrite_duplicates,
         &expression,
     );
-    match result {
-        Ok(anki::WriteResult::Added(_)) => Ok("Added to Anki".to_string()),
-        Ok(anki::WriteResult::Updated(_)) => Ok("Updated in Anki".to_string()),
-        Err(e) => Err(format!("{e:#}")),
-    }
+    search::describe_write(result)
 }
 
 #[tauri::command(rename_all = "snake_case")]

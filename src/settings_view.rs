@@ -120,6 +120,8 @@ pub struct SettingsStateDto {
     pub version: String,
     pub repo_url: String,
     pub initial_tab: Option<String>,
+    /// True for a window that shows one search page and no settings.
+    pub search_only: bool,
     pub profile_id: String,
     pub default_profile_id: String,
     pub profiles: Vec<ProfileSummaryDto>,
@@ -204,6 +206,7 @@ pub fn sync_draft(form: &mut SettingsForm, draft: DraftUpdateDto) {
 pub struct View<'a> {
     pub mode: &'a str,
     pub initial_tab: Option<&'a str>,
+    pub search_only: bool,
     pub form: &'a SettingsForm,
     pub dicts: &'a [DictInfo],
     pub dict_path: &'a Path,
@@ -314,6 +317,7 @@ pub fn build_state(view: View<'_>) -> SettingsStateDto {
         version: env!("CARGO_PKG_VERSION").to_string(),
         repo_url: REPO_URL.to_string(),
         initial_tab: view.initial_tab.map(str::to_string),
+        search_only: view.search_only,
         profile_id: form.profile_id.clone(),
         default_profile_id: form.catalog.default_profile.clone(),
         profiles,
