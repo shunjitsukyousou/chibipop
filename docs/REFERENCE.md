@@ -1153,7 +1153,7 @@ highlight on you get one box, not four.
 Each host runs the workspace minus the foreign bin crate. On Windows, CI also runs the
 Tauri/Svelte frontend checks (`pnpm install --frozen-lockfile`, `pnpm check`, `pnpm build`,
 and verification of `dist/index.html` and `dist/popup.html`) before Rust tests and Clippy.
-The Linux CI gate is temporarily disabled (`if: false`) until Linux UI parity is updated.
+Linux CI runs the tests three times, then the OCR quality gate and Clippy.
 
 ```bash
 cargo test --workspace --exclude chibipop-linux     # Windows

@@ -646,7 +646,8 @@ Comments in `crates/chibipop-windows/tests/geometry_goldens.rs` and
 - Windows CI runs the Tier 0 gate: `pnpm install --frozen-lockfile`, `pnpm check`,
   `pnpm build`, verification of `dist/index.html` and `dist/popup.html`,
   `cargo test --workspace --exclude chibipop-linux`, and Clippy Pass 1 and Pass 2.
-- The Linux CI gate is temporarily disabled (`if: false`) until Linux UI parity is updated.
+- Linux CI runs the tests three times, the OCR quality gate, and Clippy Pass 1 and Pass 2.
+- The release workflow runs no tests. It publishes only when CI passed on the same commit.
 - Each platform build excludes the other platform bin crate.
 - The CI runner image is pinned to `ubuntu-24.04`. This is the oldest image that can link
   the statically linked `ort` prebuilt binary.

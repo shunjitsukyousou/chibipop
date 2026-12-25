@@ -365,8 +365,7 @@ Windows-only release.
 ## What CI enforces
 
 `.github/workflows/ci.yml` runs the [`REGRESSION.md`](REGRESSION.md) automated gate on
-every push to `main` and every pull request. The Linux CI gate is temporarily disabled
-(`if: false`) until Linux UI parity is updated. Both bins are named `chibipop`, so
+every push to `main` and every pull request. Both bins are named `chibipop`, so
 link-producing steps exclude the foreign bin crate (see the workspace `Cargo.toml`):
 
 - Frontend checks in `crates/chibipop-windows/ui/`: `pnpm install --frozen-lockfile`,
@@ -375,7 +374,7 @@ link-producing steps exclude the foreign bin crate (see the workspace `Cargo.tom
   wheel accumulator's process-global
   statics produced an intermittent red once that a single run missed.
   This Windows sweep has no count ceiling. The Linux sweep must stay at or
-  below the **ceiling** of 360. See item 42 in `docs/BACKLOG.md`.
+  below the **ceiling** of 450. See item 42 in `docs/BACKLOG.md`.
 - Clippy, asserting the accepted-error **count is exactly 1**. The repo
   carries one accepted error on purpose, so `-D warnings` always exits
   non-zero; a second is the regression to catch, and an exit code cannot see
@@ -389,11 +388,10 @@ link-producing steps exclude the foreign bin crate (see the workspace `Cargo.tom
 - Clippy again with those suppressed, asserting **zero** other findings.
 - `cargo build --release --workspace --exclude chibipop-linux`.
 
-`.github/workflows/release.yml` runs a subset of the same gates on the tag
-itself — tests on both platforms, plus the OCR quality gate on the Linux job —
-and refuses to build at all if the tag disagrees with `Cargo.toml`. It is not
-a second CI: pushing a tag on a commit CI has not already gated is the mistake
-it cannot save you from.
+`.github/workflows/release.yml` runs no tests. Its `ci` job waits for the CI run
+of the same commit. No draft exists unless that run passed. The workflow refuses
+to build at all if the tag disagrees with `Cargo.toml`. Both build jobs restore
+the dependency cache that CI saves on `main`.
 
 ### What CI cannot do
 
