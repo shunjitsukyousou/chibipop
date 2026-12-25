@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platform } from '../platform';
   import type { RuntimeStatusDto } from '../types';
 
   interface Props {
@@ -51,7 +52,7 @@
 
   <div class="footer-right">
     <button type="button" class="danger" disabled={busy} onclick={onQuit}>
-      Quit
+      {platform.linux ? 'Close' : 'Quit'}
     </button>
     <button
       type="button"

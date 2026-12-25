@@ -1,5 +1,6 @@
 <script lang="ts">
   import AppFilterCard from '../components/AppFilterCard.svelte';
+  import { platform } from '../platform';
   import type { OcrLanguageDto, PluginItemDto, ResolvedConfig } from '../types';
 
   interface Props {
@@ -23,10 +24,11 @@
 <section class="section-card">
   <div class="section-header">
     <div class="section-header-text">
-      <h2 class="section-title">Language and reader</h2>
+      <h2 class="section-title">{platform.linux ? 'Reader' : 'Language and reader'}</h2>
     </div>
   </div>
 
+  {#if !platform.linux}
   <div class="field-grid-2">
     <div class="stacked-field">
       <div class="field-label">
@@ -76,6 +78,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 
   <div class="field-row">
     <div class="field-label">
@@ -181,4 +184,6 @@
   </div>
 </section>
 
-<AppFilterCard {cfg} {onDirty} />
+{#if !platform.linux}
+  <AppFilterCard {cfg} {onDirty} />
+{/if}

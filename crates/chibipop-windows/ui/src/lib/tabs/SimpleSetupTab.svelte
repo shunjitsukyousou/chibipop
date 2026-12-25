@@ -1,5 +1,6 @@
 <script lang="ts">
   import AppFilterCard from '../components/AppFilterCard.svelte';
+  import { chordOf, platform } from '../platform';
   import ShortcutRecorder from '../ShortcutRecorder.svelte';
   import { activation, assignKey, lookupMode, shortcutConflicts } from '../shortcuts';
   import AnkiChoice from '../components/AnkiChoice.svelte';
@@ -383,7 +384,7 @@
               <td>{actionLabel(bind.action)}</td>
               <td>
                 <ShortcutRecorder
-                  value={bind.windows}
+                  value={chordOf(bind)}
                   conflict={conflicts.ids.has(bind.id)}
                   onChange={key => { Object.assign(binds[index], assignKey(bind, key)); onDirty(); }}
                 />
@@ -448,6 +449,7 @@
             <option value="dark">Dark</option>
             <option value="light">Light</option>
           </optgroup>
+          {#if !platform.linux}
           <optgroup label="Themes">
             <option value="midnight-purple">Midnight Purple</option>
             <option value="ocean-breeze">Ocean Breeze</option>
@@ -460,8 +462,10 @@
             <option value="matcha-green">Matcha Green</option>
             <option value="gruvbox-dark">Gruvbox Dark</option>
           </optgroup>
+          {/if}
           <option value="custom">Custom</option>
         </select>
+        {#if !platform.linux}
         <button
           type="button"
           disabled={cfg.popup.theme !== 'custom'}
@@ -470,6 +474,7 @@
         >
           Open Popup Studio...
         </button>
+        {/if}
       </div>
     </div>
 
@@ -489,7 +494,7 @@
       </div>
       {#if fontMissing}
         <div class="inline-note">
-          Font "{cfg.popup.font}" is not installed; Windows will fall back to Yu Gothic UI.
+          Font "{cfg.popup.font}" is not installed; another Japanese font will replace it.
         </div>
       {/if}
     </div>
@@ -506,6 +511,7 @@
     </div>
   </div>
 
+  {#if !platform.linux}
   <div class="field-grid-2">
     <div class="stacked-field">
       <div class="field-label">
@@ -555,6 +561,7 @@
       {/if}
     </div>
   </div>
+  {/if}
 
   {#if showMeikiocrBanner && meikiocrPlugin}
     {@const isEnabled = enabledPlugins.includes(meikiocrPlugin.name)}

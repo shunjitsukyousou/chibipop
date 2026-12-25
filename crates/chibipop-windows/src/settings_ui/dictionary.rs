@@ -7,99 +7,17 @@ use chibipop::dict::reindex;
 use chibipop::lookup::model::Dictionary;
 use chibipop::lookup::sqlite::SqliteDictionary;
 use chibipop::library::{Library, Pending, Role, Roles};
-use chibipop::present::DictInfo;
 use chibipop::settings::{self, SettingsForm};
 use rusqlite::Connection;
-use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use windows::Win32::System::Threading::CREATE_NO_WINDOW;
 
-/// Loads the installed dictionary metadata from `db_path` if it exists.
-pub fn load_dict_infos(db_path: &Path) -> Vec<DictInfo> {
-    if !db_path.is_file() {
-        return Vec::new();
-    }
-    SqliteDictionary::open(db_path)
-        .and_then(|dict| dict.dicts())
-        .unwrap_or_default()
-}
-
-/// Reads whether each installed terms Dictionary is Chinese.
-pub fn load_languages(db_path: &Path) -> BTreeMap<String, Option<bool>> {
-    if !db_path.is_file() {
-        return BTreeMap::new();
-    }
-    SqliteDictionary::open(db_path)
-        .and_then(|dict| dict.chinese_dictionaries())
-        .unwrap_or_default()
-}
-
-/// Reads the recorded `source_hashes` metadata string from `db_path`.
-pub fn load_sources(db_path: &Path) -> Option<String> {
-    if !db_path.is_file() {
-        return None;
-    }
-    let conn = Connection::open(db_path).ok()?;
-    conn.query_row("SELECT v FROM meta WHERE k = 'source_hashes'", [], |r| r.get(0))
-        .ok()
-}
-
-/// Differences between library archives and the database source list.
-#[derive(Debug, Default)]
-pub struct Drift {
-    pub unbuilt: Vec<String>,
-    pub orphaned: Vec<String>,
-}
-
-/// Compares readable library archives against recorded `source_hashes`.
-pub fn detect_drift(sources: Option<&str>, lib: &Library) -> Drift {
-    let Some(raw) = sources else {
-        return Drift::default();
-    };
-    let Ok(listed) = serde_json::from_str::<Vec<serde_json::Value>>(raw) else {
-        return Drift::default();
-    };
-    let recorded: Vec<String> = listed
-        .iter()
-        .filter_map(|rec| rec["name"].as_str())
-        .map(str::to_string)
-        .collect();
-    let built: Vec<String> = lib
-        .entries
-        .iter()
-        .filter(|e| !e.roles.is_empty())
-        .map(|e| e.file.clone())
-        .collect();
-    Drift {
-        unbuilt: built.iter().filter(|n| !recorded.contains(n)).cloned().collect(),
-        orphaned: recorded.iter().filter(|n| !built.contains(n)).cloned().collect(),
-    }
-}
-
-/// Builds a concise drift notice without terminal commands.
-pub fn clean_drift_notice(sources: Option<&str>, lib: &Library) -> Option<String> {
-    if !lib.entries.iter().any(|e| e.roles.has(Role::Terms)) {
-        return None;
-    }
-    let drift = detect_drift(sources, lib);
-    let mut parts = Vec::new();
-    if !drift.unbuilt.is_empty() {
-        parts.push(format!("in library but not indexed: {}", drift.unbuilt.join(", ")));
-    }
-    if !drift.orphaned.is_empty() {
-        parts.push(format!("indexed but removed from library: {}", drift.orphaned.join(", ")));
-    }
-    if parts.is_empty() {
-        return None;
-    }
-    Some(format!(
-        "Library and dictionary database are out of sync ({}). Click 'Repair & Sync' to rebuild automatically.",
-        parts.join("; ")
-    ))
-}
+pub use chibipop::settings_view::{
+    detect_drift, load_dict_infos, load_languages, load_sources, remove_db_files, wipe_library_and_db,
+};
 
 /// Returns true when `db_path` exists and uses SQLite WAL mode.
 pub fn is_wal(db_path: &Path) -> bool {
@@ -108,39 +26,6 @@ pub fn is_wal(db_path: &Path) -> bool {
     };
     conn.query_row("PRAGMA journal_mode", [], |r| r.get::<_, String>(0))
         .is_ok_and(|mode| mode.eq_ignore_ascii_case("wal"))
-}
-
-/// Removes the database file and any SQLite WAL/SHM sidecars.
-fn remove_db_files(db_path: &Path) {
-    for suffix in ["", "-wal", "-shm"] {
-        let mut os = db_path.as_os_str().to_os_string();
-        os.push(suffix);
-        let path = PathBuf::from(os);
-        if path.is_file() {
-            let _ = std::fs::remove_file(&path);
-        }
-    }
-}
-
-/// Clears all entries in `lib_dir` and removes DB files.
-pub(crate) fn wipe_library_and_db(lib_dir: &Path, db_path: &Path) -> Result<()> {
-    if lib_dir.is_dir() {
-        for entry in std::fs::read_dir(lib_dir)
-            .with_context(|| format!("reading {}", lib_dir.display()))?
-        {
-            let entry = entry.with_context(|| format!("reading {}", lib_dir.display()))?;
-            let path = entry.path();
-            if path.is_dir() {
-                std::fs::remove_dir_all(&path)
-                    .with_context(|| format!("removing {}", path.display()))?;
-            } else {
-                std::fs::remove_file(&path)
-                    .with_context(|| format!("removing {}", path.display()))?;
-            }
-        }
-    }
-    remove_db_files(db_path);
-    Ok(())
 }
 
 /// Applies staged dictionary additions and removals to the library and database.

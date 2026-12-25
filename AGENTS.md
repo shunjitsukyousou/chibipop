@@ -28,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 # Windows CI Tier 0 verifies dist/index.html and dist/popup.html after build.
 pnpm --dir crates/chibipop-windows/ui install --frozen-lockfile && pnpm --dir crates/chibipop-windows/ui check && pnpm --dir crates/chibipop-windows/ui build
 
-cargo build --release -p chibipop-linux
+cargo build --release -p chibipop-linux --features shared-ui
 cargo build --release -p chibipop-windows
 
 # The test gates, as ci.yml and release.yml run them.
@@ -89,7 +89,7 @@ of `workflow_dispatch` with `bless=true` rewrites the goldens into an artifact. 
 src/                     core library `chibipop`: behavior, no OS calls
 src/analysis/            Japanese analysis service and model checks
 src/select/              Card selection and gesture state
-crates/chibipop-linux/               Wayland bin, tray, OCR engine under src/ocr/
+crates/chibipop-linux/               Wayland bin, tray, OCR engine under src/ocr/, settings window under src/ui/
 crates/chibipop-little-ocr/          Self-contained pure-Rust little-ocr v2 plugin binary
 crates/chibipop-windows/             Win32 bin, Tauri v2 host, DirectWrite measurement, geometry goldens
 crates/chibipop-windows/src/settings_ui/  Tauri v2 IPC commands and WebView2 popup/settings host

@@ -254,12 +254,34 @@ jobs:
           shared-key: linux
           save-if: false
 
+      - name: Install WebKitGTK
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libwebkit2gtk-4.1-dev
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: 'pnpm'
+          cache-dependency-path: crates/chibipop-windows/ui/pnpm-lock.yaml
+
+      - name: Build the shared UI
+        run: |
+          pnpm --dir crates/chibipop-windows/ui install --frozen-lockfile
+          pnpm --dir crates/chibipop-windows/ui build
+
       # Default features: `bundled-onnxruntime`, which is `ort`'s pinned
       # download-binaries. On linux-x64 that prebuilt is a static archive,
       # so the ONNX Runtime ends up inside `chibipop` and the asset carries
       # no `libonnxruntime.so` and needs no rpath.
       - name: Build
-        run: cargo build --release --workspace --exclude chibipop-windows
+        run: cargo build --release --workspace --exclude chibipop-windows --features chibipop-linux/shared-ui
 
       # The asset is built by a script in the repo, not by steps in this
       # file, so the exact thing a release ships can be built and taken

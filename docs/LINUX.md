@@ -54,6 +54,24 @@ names the running binary's full path, quoted.
 
 ## Settings window
 
+`chibipop settings` opens the same settings UI as Windows. The program
+`chibipop-ui` draws it and needs `webkit2gtk-4.1`. If that library or program
+is absent, `chibipop settings` opens a basic window instead. The daemon never
+loads WebKitGTK.
+
+A source build includes the shared UI with these commands:
+
+```bash
+pnpm --dir crates/chibipop-windows/ui install --frozen-lockfile
+pnpm --dir crates/chibipop-windows/ui build
+cargo build --release -p chibipop-linux --features shared-ui
+```
+
+The shared UI hides Game Text, Extensions, Search, Popup Studio, and the preset
+themes on Linux. Configured Binds still open the Linux search windows.
+
+The rest of this section describes the basic window.
+
 `chibipop settings` opens **General**. The six tabs are **General**,
 **Shortcuts**, **Popup**, **Dictionaries**, **Text recognition**, and **Anki**.
 The **Shortcuts** tab edits Bind IDs, actions, modes, enabled state, and
@@ -121,7 +139,7 @@ which is the image the asset is built on. A distro older than either needs the
 source AUR package or a source build, both of which link against whatever the
 distro ships.
 
-Optional: `xdg-desktop-portal` (capture and trigger on KDE/GNOME) and
+Optional: `webkit2gtk-4.1` (the full settings window), `xdg-desktop-portal` (capture and trigger on KDE/GNOME) and
 `pipewire` (the portal capture stream).
 
 The packaging is built by [`scripts/package-linux.sh`](../scripts/package-linux.sh)

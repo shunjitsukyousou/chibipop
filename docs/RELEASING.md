@@ -115,6 +115,9 @@ them (a mismatch fails the release) and once by the binary when the OCR
 engine opens (a mismatch refuses the engine rather than recognising with
 something else).
 
+`chibipop-ui` is the one file that needs more: it links WebKitGTK from the
+distro. `chibipop` runs without it and opens a basic settings window.
+
 **The tarball works with no network and no first-run download.** There is no
 `libonnxruntime.so` in it and no rpath: on linux-x64 `ort`'s pinned
 `download-binaries` prebuilt is a *static* archive, so ONNX Runtime is inside

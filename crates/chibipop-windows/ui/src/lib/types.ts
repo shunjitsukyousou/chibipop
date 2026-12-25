@@ -277,6 +277,7 @@ export interface SetupWarningsDto {
 }
 
 export interface SettingsStateDto {
+  platform: string;
   mode: 'live' | 'standalone';
   version: string;
   repo_url: string;
@@ -307,6 +308,20 @@ export interface SettingsStateDto {
   logs: string;
   setup_warnings: SetupWarningsDto;
   pending_sentence?: string | null;
+}
+
+export interface LinuxBindRow {
+  id: string;
+  snippet: string | null;
+  note: string;
+}
+
+export interface LinuxBindsDto {
+  compositor: string;
+  help: string;
+  capture_text: string;
+  capture_rule: string | null;
+  rows: LinuxBindRow[];
 }
 
 export interface DraftUpdateDto {
