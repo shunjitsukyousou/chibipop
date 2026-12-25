@@ -239,6 +239,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use chibipop::settings_view::clean_drift_notice;
 
     struct TempDirGuard(PathBuf);
 
