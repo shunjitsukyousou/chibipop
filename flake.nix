@@ -115,7 +115,7 @@
                   src = ./crates/chibipop-windows/ui;
                   pnpm = pkgs.pnpm_11;
                   fetcherVersion = 4;
-                  hash = lib.fakeHash;
+                  hash = "sha256-ucrdeiZYGSGQfrGxD+mmCW1cmD/7Alxw6nFVw0CtNCk=";
                 };
                 preBuild = ''
                   pnpm --dir crates/chibipop-windows/ui build
