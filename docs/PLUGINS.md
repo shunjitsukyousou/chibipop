@@ -34,7 +34,7 @@ The bundled [`plugins/little-ocr/`](../plugins/little-ocr/) plugin runs the pure
 
 [`plugins/little-ocr/`](../plugins/little-ocr/) runs `little-ocr.exe` from `crates/chibipop-little-ocr/`. The pipeline runs `det_q8.ldet` line detection, `segment_line_crop` glyph segmentation, and `little-ocr` v2 classification. See [BENCHMARKS.md](BENCHMARKS.md) for accuracy, latency, and model footprint.
 
-1. Place `little-ocr.exe` beside `plugins/little-ocr/plugin.toml`. Release archives include this binary when built.
+1. Place `little-ocr.exe` beside `plugins/little-ocr/plugin.toml`. Release archives include this binary when built. They also include the models from one pinned little-ocr release. The pin is `LITTLE_OCR_TAG` in `.github/workflows/release.yml` (see [RELEASING.md](RELEASING.md#the-little-ocr-pin)).
 2. Place a `.locr` model file and one or more `.q8pack` files in `plugins/little-ocr/models/`, or set `model_dir` in `plugins/little-ocr/config.toml`.
 3. Enable `little-ocr` on the **Extensions** tab and select it under **Text reader**.
 4. Test it with `.\chibipop.exe plugin test little-ocr --image sample.png`.
@@ -42,6 +42,8 @@ The bundled [`plugins/little-ocr/`](../plugins/little-ocr/) plugin runs the pure
 ## Use weipomu-ocr
 
 weipomu-ocr is a Japanese OCR engine for visual novels. It needs no Python, no download, and no internet connection. It needs a CPU with AVX2 and FMA.
+
+A new Windows installation uses it. An update keeps the text reader that you already use. To turn it on after an update:
 
 1. On the **Extensions** tab, tick **Enable** beside **weipomu-ocr**.
 2. On the **Text recognition** tab, choose **weipomu-ocr** under **Text reader**.
@@ -234,6 +236,7 @@ The `result` holds the lines that the plugin read:
 
 - Each `rect` uses whole pixels. It is relative to the picture. The origin is the top-left corner. Do not add an offset.
 - A word can include an optional `candidates` array of alternative strings with the same character count as `text`. chibipop keeps at most two valid alternatives per word.
+- Send an empty `candidates` array when the plugin has no doubt about the word. chibipop then keeps the word as it is. Without the array, chibipop also tries small kana (`ゆ` as `ゅ`) and similar characters (`力` as `カ`). chibipop tries a small vowel (`イ` as `ィ`) only when the array offers it.
 - With `provides_geometry = true`, send `words` for each line. A line with text and no words cannot produce a hover match.
 - meikiocr sends one word for each character.
 - An empty `lines` list is a valid answer for a blank picture.

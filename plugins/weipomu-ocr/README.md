@@ -5,6 +5,9 @@ is ready to use. It needs no Python, no download, and no internet connection.
 
 ## Turn it on
 
+A new chibipop installation on Windows already uses it. To turn it on after an
+update from an older version:
+
 1. On the **Extensions** tab, tick **Enable** beside **weipomu-ocr**.
 2. On the **Text recognition** tab, choose **weipomu-ocr** under
    **Text reader**.
@@ -25,7 +28,10 @@ update restores the default.
 
 ## Limits
 
-- The longest side of a picture is 5120 pixels.
+- weipomu-ocr reads at most 5120 pixels on each side. From a larger picture, it
+  reads the middle.
+- The time limit is 3 seconds. When a page has too much text for this limit,
+  weipomu-ocr reads the lines nearest to the middle and leaves out the rest.
 - Handwriting and stylized logo text are not reliable.
 
 ## Files
@@ -35,9 +41,10 @@ update restores the default.
 | `plugin.toml` | The manifest |
 | `weipomu-ocr.exe` | The engine |
 | `detector.bin` | Finds the lines of text |
+| `names.bin` | Finds speaker names |
 | `model.bin` | Reads the characters |
 | `lm.bin` | Character statistics for unclear characters |
-| `SHA256SUMS.txt` | Checksums of the four binary files |
+| `SHA256SUMS.txt` | Checksums of the five binary files |
 
 weipomu-ocr has its own license. It is for use with chibipop only. See
 [`LICENSE.md`](LICENSE.md).

@@ -15,6 +15,11 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The little-ocr release that the zip ships. Bump both lines after a
+  # new little-ocr bundle is benchmarked in chibipop.
+  LITTLE_OCR_TAG: v1.3
+  # SHA-256 of det_q8.ldet in that bundle.
+  LITTLE_OCR_DET_SHA256: d9f748af5827ccfb35115694d72d94875f6375e18ce540934526f799e320c77f
 
 jobs:
   # One grep, before either build runner spins up. A tag that disagrees
@@ -132,11 +137,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p little-ocr-models
-          gh release download --repo stellarie/little-ocr \
+          gh release download "$LITTLE_OCR_TAG" --repo stellarie/little-ocr \
             --dir little-ocr-models \
             --pattern "little-ocr-models*.zip" \
             --pattern "SHA256SUMS.txt"
-          (cd little-ocr-models && sha256sum -c SHA256SUMS.txt)
+          # SHA256SUMS.txt has CRLF endings and can list the files inside
+          # the zip, so the zip line and the file lines are checked apart.
+          sums=$(tr -d '\r' < little-ocr-models/SHA256SUMS.txt)
+          (cd little-ocr-models && echo "$sums" | grep '\.zip$' | sha256sum -c -)
+          mkdir little-ocr-extracted
+          zip=$(ls little-ocr-models/little-ocr-models*.zip)
+          pwsh -NoProfile -Command "Expand-Archive -Path '$zip' -DestinationPath little-ocr-extracted"
+          files=$(echo "$sums" | { grep -E '^[0-9a-fA-F]{64} ' || true; } | { grep -v '\.zip$' || true; })
+          if [ -n "$files" ]; then
+            (cd little-ocr-extracted && echo "$files" | sha256sum -c -)
+          fi
+          echo "$LITTLE_OCR_DET_SHA256  little-ocr-extracted/det_q8.ldet" | sha256sum -c -
 
       # Everything the binary needs at runtime. The database is ~232 MiB and
       # is not ours to redistribute, so the user builds it from their own
@@ -162,7 +178,7 @@ jobs:
           cp plugins/little-ocr/plugin.toml  "dist/$name/plugins/little-ocr/plugin.toml"
           cp plugins/little-ocr/config.toml  "dist/$name/plugins/little-ocr/config.toml"
           cp plugins/little-ocr/README.md    "dist/$name/plugins/little-ocr/README.md"
-          unzip -o little-ocr-models/little-ocr-models*.zip -d "dist/$name/plugins/little-ocr/models/"
+          cp little-ocr-extracted/* "dist/$name/plugins/little-ocr/models/"
           find "dist/$name" -type f | sort
 
       - name: Zip
