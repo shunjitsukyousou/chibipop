@@ -70,16 +70,44 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
 
-  # Pinned to windows-2025, matching ci.yml's tier0 job, and for its
-  # reason: the Tests step below runs the geometry goldens, which assert
-  # exact DirectWrite metrics with no tolerance. The runner image's font
-  # files are part of that baseline. `windows-latest` resolves to
-  # windows-2025 today, so this was green - but the label migrates, and
-  # the failure it would cause is the worst-shaped one available: the tag
-  # is already pushed and permanent, the release job reds on a test
-  # unrelated to the release, and no asset is produced. Move this pin
-  # only together with ci.yml's, in the same commit as the re-blessed
-  # goldens. See docs/BACKLOG.md 38.
+  # The tests run in ci.yml, not here. This job waits for the CI run of
+  # the same commit and fails unless it passed. `publish` needs it, so a
+  # red or untested commit never gets a draft.
+  ci:
+    name: CI passed on this commit
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Wait for ci.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA"
+          # A dispatched CI run can be a bless run, which tests nothing.
+          pick='[.workflow_runs[] | select(.event == "push" or .event == "pull_request")]
+            | sort_by(.created_at) | last // empty | "\(.status) \(.conclusion) \(.html_url)"'
+          for i in $(seq 1 120); do
+            run=$(gh api "$url" --jq "$pick") || run=""
+            echo "CI: ${run:-no run found}"
+            case "$run" in
+              "completed success "*) exit 0 ;;
+              "completed "*)
+                echo "::error::CI did not pass on $GITHUB_SHA: $run"
+                exit 1 ;;
+              "")
+                if [ "$i" -ge 10 ]; then
+                  echo "::error::no CI run for $GITHUB_SHA; push it to main or open a pull request"
+                  exit 1
+                fi ;;
+            esac
+            sleep 30
+          done
+          echo "::error::CI did not finish in one hour"
+          exit 1
+
+  # Pinned to windows-2025, matching ci.yml's tier0 job. Move this pin
+  # only together with ci.yml's.
   windows:
     name: Build and package (Windows)
     runs-on: windows-2025
@@ -91,7 +119,12 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # Restores the ci.yml cache. Only ci.yml saves it: this job builds no
+      # test profile, and a smaller cache under the same key would stick.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows
+          save-if: false
 
       - name: Setup pnpm
         uses: pnpm/action-setup@v4
@@ -114,17 +147,9 @@ jobs:
           test -f crates/chibipop-windows/ui/dist/index.html
           test -f crates/chibipop-windows/ui/dist/popup.html
 
-      # Tagging a red commit is the one mistake a release process must not
-      # make quietly.
-      #
       # --workspace --exclude chibipop-linux, not bare: default-members
-      # serves the Linux dev box, so a bare command here
-      # would skip the Windows crate - and a bare build would uplift the
-      # Linux crate's foreign-target stub as target/release/chibipop.exe,
-      # shipping a refusal binary. Same collision rule as ci.yml.
-      - name: Tests
-        run: cargo test --workspace --exclude chibipop-linux
-
+      # serves the Linux dev box. A bare build would uplift the Linux
+      # crate's stub as target/release/chibipop.exe.
       - name: Build
         run: cargo build --release --workspace --exclude chibipop-linux
 
@@ -215,8 +240,6 @@ jobs:
     name: Build and package (Linux)
     runs-on: ubuntu-24.04
     needs: version
-    # Temporarily disabled until Linux UI parity is updated (matches ci.yml).
-    if: false
 
     steps:
       - uses: actions/checkout@v4
@@ -224,19 +247,12 @@ jobs:
       - name: Install Rust
         uses: dtolnay/rust-toolchain@stable
 
+      # Restores the ci.yml cache. Only ci.yml saves it: this job builds no
+      # test profile, and a smaller cache under the same key would stick.
       - uses: Swatinem/rust-cache@v2
-
-      # Mirror of the Windows job's gate, --exclude chibipop-windows for
-      # the same bin-name-collision reason (workspace Cargo.toml). The
-      # packaging script's own layout test rides in here.
-      - name: Tests
-        run: cargo test --workspace --exclude chibipop-windows
-
-      # The standing OCR gate (ARCHITECTURE.md#ocr-engine). `test = false`
-      # keeps it out of the sweep above, and a release must not ship an OCR
-      # engine that has drifted off its measured floors.
-      - name: OCR quality gate
-        run: cargo test -p chibipop-linux --test ocr_gate -- --nocapture
+        with:
+          shared-key: linux
+          save-if: false
 
       # Default features: `bundled-onnxruntime`, which is `ort`'s pinned
       # download-binaries. On linux-x64 that prebuilt is a static archive,
@@ -283,7 +299,7 @@ jobs:
   publish:
     name: Publish as a draft
     runs-on: ubuntu-latest
-    needs: [version, windows]
+    needs: [version, ci, windows, linux]
     # Tags only. A dispatch is a rehearsal and stops at the artifacts.
     if: github.event_name == 'push'
 
@@ -300,10 +316,10 @@ jobs:
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
           ls -l dist
-          assets=("dist/chibipop-$VERSION-windows-x64.zip")
-          if [ -f "dist/chibipop-$VERSION-linux-x64.tar.gz" ]; then
-            assets+=("dist/chibipop-$VERSION-linux-x64.tar.gz")
-          fi
+          assets=(
+            "dist/chibipop-$VERSION-windows-x64.zip"
+            "dist/chibipop-$VERSION-linux-x64.tar.gz"
+          )
           flags=(--repo "$GITHUB_REPOSITORY" --title "chibipop $GITHUB_REF_NAME" --generate-notes --draft)
           if [ "$PRERELEASE" = "true" ]; then
             flags+=(--prerelease)

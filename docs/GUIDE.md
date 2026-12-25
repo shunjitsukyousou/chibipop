@@ -1093,8 +1093,8 @@ for CUDA.
 Windows CI runs the Tier 0 gate: frontend checks (`pnpm install --frozen-lockfile`,
 `pnpm check`, `pnpm build`, and `dist/index.html` + `dist/popup.html` verification),
 `cargo test --workspace --exclude chibipop-linux`, and Clippy Pass 1 and Pass 2.
-The Linux CI gate is temporarily disabled until Linux UI parity is updated.
-Core holds at most 200 tests, and the Linux crate holds at most 160 (ceiling 360).
+Linux CI runs the tests three times, then the OCR quality gate and Clippy.
+Core holds at most 260 tests, little-ocr 30, and the Linux crate 160 (ceiling 450).
 No automated test launches `chibipop` or needs a real desktop. See
 [`docs/REGRESSION.md`](REGRESSION.md) for the gate and manual tests.
 

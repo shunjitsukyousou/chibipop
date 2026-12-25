@@ -180,7 +180,7 @@ pnpm build
 cargo build --release -p chibipop-windows
 cargo test --workspace --exclude chibipop-linux
 
-# Linux binary and tests (Linux CI gate is temporarily paused for UI parity)
+# Linux binary and tests
 cargo build --release -p chibipop-linux
 cargo test --workspace --exclude chibipop-windows
 ```

@@ -14,8 +14,7 @@ in the same change.
 
 ## Commands
 
-Linux is the development platform. CI verifies Windows. CI temporarily disables
-the Linux gate (`if: false`) until Linux UI parity is complete.
+Linux is the development platform. CI verifies Linux and Windows.
 
 Every link command must exclude one bin crate. Both bin crates produce a binary
 named `chibipop`. Cargo puts every binary into one target directory. Therefore,
@@ -71,9 +70,9 @@ cargo clippy --workspace --color never --all-targets --all-features -- -D warnin
 `docs/REGRESSION.md` defines the automated gate and the manual tests.
 
 - **Automated gate** — runs without a screen. CI runs the sweep three times to
-  find process-global races. The Linux pass count has a ceiling of 360, not a
-  floor. CI fails when the Linux count is greater than 360. Core holds at most
-  200 tests. The Linux crate holds at most 160. The Windows gate has no
+  find process-global races. The Linux pass count has a ceiling of 450, not a
+  floor. CI fails when the Linux count is greater than 450. Core holds at most
+  260 tests. The little-ocr crate holds at most 30. The Linux crate holds at most 160. The Windows gate has no
   ceiling. See `docs/BACKLOG.md` item 42.
 - **Manual tests** — a person tests each feature by hand. No test launches the
   daemon, the `chibipop` binary, or a child `chibipop` process. No test needs a
