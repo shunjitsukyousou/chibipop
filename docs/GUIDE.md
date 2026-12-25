@@ -909,6 +909,10 @@ Run chibipop directly from the flake. The flake builds the Linux binary for
 `x86_64-linux` and `aarch64-linux`. The package includes the OCR models,
 the Japanese analysis model, a desktop entry, and a systemd user unit.
 The binary embeds the deconjugation rules. The package does not include dictionaries.
+It also includes the shared settings and search windows.
+
+A change to `crates/chibipop-windows/ui/pnpm-lock.yaml` needs a new `pnpmDeps`
+hash in `flake.nix`. `nix build` fails and prints the correct hash.
 
 ```bash
 nix run github:stellarie/chibipop -- run
