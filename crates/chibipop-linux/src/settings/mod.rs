@@ -160,7 +160,7 @@ fn read_dicts(db: &Path) -> Vec<DictInfo> {
 /// Returns the command for the shared window, or `None` when it cannot load.
 ///
 /// The `--check` run fails when WebKitGTK is not installed.
-fn shared_ui(paths: &Paths) -> Option<std::process::Command> {
+pub fn shared_ui(paths: &Paths) -> Option<std::process::Command> {
     use std::process::{Command, Stdio};
     let ui = std::env::current_exe().ok()?.with_file_name(paths::UI_COMMAND);
     if !ui.is_file() {
@@ -172,7 +172,7 @@ fn shared_ui(paths: &Paths) -> Option<std::process::Command> {
         .status()
         .is_ok_and(|status| status.success());
     if !loads {
-        eprintln!("chibipop: install webkit2gtk-4.1 for the new settings window; opening the basic one");
+        eprintln!("chibipop: install webkit2gtk-4.1 for the full window; opening the basic one");
         return None;
     }
     let mut command = Command::new(ui);

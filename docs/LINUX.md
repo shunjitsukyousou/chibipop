@@ -67,8 +67,13 @@ pnpm --dir crates/chibipop-windows/ui build
 cargo build --release -p chibipop-linux --features shared-ui
 ```
 
-The shared UI hides Game Text, Extensions, Search, Popup Studio, and the preset
-themes on Linux. Configured Binds still open the Linux search windows.
+The shared UI hides Game Text, Extensions, Popup Studio, and the preset themes
+on Linux.
+
+`chibipop search` and `chibipop sentence-search` open one search page of the
+shared UI in its own window. The daemon starts them for the search Binds. If
+`chibipop-ui` cannot load, the basic search window opens. A click on a word
+inside a definition opens a nested lookup only in the basic window.
 
 The rest of this section describes the basic window.
 

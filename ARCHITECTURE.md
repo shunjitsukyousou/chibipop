@@ -460,6 +460,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - Linux settings run in `chibipop-ui`, a separate program that shows the Svelte UI from
   `crates/chibipop-windows/ui`. `chibipop settings` starts it, and falls back to an iced
   window when WebKitGTK is absent. The daemon links no web toolkit.
+- `chibipop-ui --search` shows one search page. It holds the search lock, answers the
+  search IPC socket, and holds the focus lock. `search_session.rs` owns that contract, and
+  the basic search window uses the same module. `search_view` in core builds the results.
 - `settings_view` in core owns the state and draft types that both backends exchange with
   the UI. The UI reads `platform` from that state and hides what the platform lacks.
 - The shared `Config` and `SettingsForm` model lives in core. Both platform bins render

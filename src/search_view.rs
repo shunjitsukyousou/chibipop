@@ -1,16 +1,18 @@
-//! Dictionary and sentence search for the settings window.
+//! Dictionary and sentence search for the shared Svelte UI.
 
-use chibipop::config::{is_chinese, ResolvedConfig};
-use chibipop::dict::gloss::{render_html, RoleFilter, Selection};
-use chibipop::dict::pitch::{marked_morae, Position};
-use chibipop::lookup::deconj::Deconjugator;
-use chibipop::lookup::enabled::EnabledDictionary;
-use chibipop::lookup::engine::LookupEngine;
-use chibipop::lookup::model::Dictionary;
-use chibipop::lookup::rules::load_rules;
-use chibipop::lookup::sqlite::SqliteDictionary;
-use chibipop::present::{self, Card};
+use crate::config::{is_chinese, ResolvedConfig};
+use crate::dict::gloss::{render_html, RoleFilter, Selection};
+use crate::dict::pitch::{marked_morae, Position};
+use crate::lookup::deconj::Deconjugator;
+use crate::lookup::enabled::EnabledDictionary;
+use crate::lookup::engine::LookupEngine;
+use crate::lookup::model::Dictionary;
+use crate::lookup::rules::load_rules;
+use crate::lookup::sqlite::SqliteDictionary;
+use crate::present::{self, Card};
+use crate::anki;
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::Path;
 
 const NO_DICT_ERROR: &str = "No dictionary database built yet. Add dictionaries first.";
@@ -308,4 +310,42 @@ pub fn search_sentence(
         cards,
         error: None,
     })
+}
+
+/// Returns the note fields of one search card.
+pub fn card_fields(
+    expression: &str,
+    reading: Option<String>,
+    sentence: Option<String>,
+    glossary: String,
+    glossary_html: String,
+) -> HashMap<String, String> {
+    let reading = reading.unwrap_or_default();
+    let furigana = if !reading.is_empty() && reading != expression {
+        format!("{expression}[{reading}]")
+    } else {
+        expression.to_string()
+    };
+    let mut fields = HashMap::from([
+        ("expression".to_string(), expression.to_string()),
+        ("reading".to_string(), reading),
+        ("furigana".to_string(), furigana),
+        ("glossary".to_string(), glossary.clone()),
+        ("glossary_html".to_string(), glossary_html.clone()),
+        ("main_definition".to_string(), glossary),
+        ("main_definition_html".to_string(), glossary_html),
+    ]);
+    if let Some(sentence) = sentence.filter(|v| !v.is_empty()) {
+        fields.insert("sentence".to_string(), sentence);
+    }
+    fields
+}
+
+/// Turns the result of one Anki write into the text for the card.
+pub fn describe_write(result: anyhow::Result<anki::WriteResult>) -> Result<String, String> {
+    match result {
+        Ok(anki::WriteResult::Added(_)) => Ok("Added to Anki".to_string()),
+        Ok(anki::WriteResult::Updated(_)) => Ok("Updated in Anki".to_string()),
+        Err(e) => Err(format!("{e:#}")),
+    }
 }

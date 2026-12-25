@@ -7,7 +7,7 @@ use crate::lock::{self, LockError};
 use crate::paths::{self, Paths};
 use crate::settings::snippets::{self, Compositor};
 use crate::settings::{apply, autostart, rebuild};
-use crate::{diagnostics, shortcuts};
+use crate::{diagnostics, search, shortcuts};
 use anyhow::{Context, Result};
 use chibipop::config::{self, Bind, ResolvedConfig};
 use chibipop::library::{Library, Role};
@@ -28,15 +28,15 @@ use tauri_plugin_dialog::DialogExt;
 
 const MAX_LOG_BYTES: u64 = 256 * 1024;
 
-type Reply<T> = Result<T, String>;
+pub type Reply<T> = Result<T, String>;
 
 fn text(e: impl Into<anyhow::Error>) -> String {
     format!("{:#}", e.into())
 }
 
-struct AppState {
+pub struct AppState {
     config_path: PathBuf,
-    db_path: PathBuf,
+    pub db_path: PathBuf,
     library_dir: PathBuf,
     state_dir: PathBuf,
     runtime_dir: PathBuf,
@@ -45,11 +45,13 @@ struct AppState {
     autostart: Option<autostart::Target>,
     fonts: Vec<String>,
     languages: Vec<OcrLanguageDto>,
+    /// Set when this window shows one search page.
+    pub search: Option<search::SearchWindow>,
     inner: Mutex<Inner>,
 }
 
-struct Inner {
-    form: SettingsForm,
+pub struct Inner {
+    pub form: SettingsForm,
     dicts: Vec<DictInfo>,
 }
 
@@ -67,7 +69,7 @@ struct LogEvent {
 }
 
 impl AppState {
-    fn lock(&self) -> Reply<MutexGuard<'_, Inner>> {
+    pub fn lock(&self) -> Reply<MutexGuard<'_, Inner>> {
         self.inner.lock().map_err(|_| "state lock poisoned".to_string())
     }
 
@@ -79,7 +81,8 @@ impl AppState {
         let live = self.live();
         view::build_state(view::View {
             mode: if live { "live" } else { "standalone" },
-            initial_tab: None,
+            initial_tab: self.search.as_ref().map(search::SearchWindow::tab),
+            search_only: self.search.is_some(),
             form: &inner.form,
             dicts: &inner.dicts,
             dict_path: &self.db_path,
@@ -164,14 +167,17 @@ fn progress(app: &AppHandle, busy: bool, status: &str) {
 }
 
 fn load_form(config: &Path, db: &Path, library: &Path) -> Result<(SettingsForm, Vec<DictInfo>)> {
-    let cfg = config::load_or_create(config)?;
+    Ok(form_of(&config::load_or_create(config)?, db, library))
+}
+
+fn form_of(cfg: &config::Config, db: &Path, library: &Path) -> (SettingsForm, Vec<DictInfo>) {
     let dicts = view::load_dict_infos(db);
-    let form = settings::from_config(&cfg, &dicts);
+    let form = settings::from_config(cfg, &dicts);
     let form = match Library::load(library) {
         Ok(lib) => settings::with_library(form, &lib),
         Err(_) => form,
     };
-    Ok((form, dicts))
+    (form, dicts)
 }
 
 /// Returns the last part of the daemon log.
@@ -213,27 +219,34 @@ fn font_families() -> Vec<String> {
     names
 }
 
-/// Opens the settings window and returns when the user closes it.
-pub fn run(config: Option<PathBuf>) -> Result<()> {
+/// Opens the window and returns when the user closes it.
+pub fn run(paths: Paths, session: Option<search::Session>) -> Result<()> {
     let env = paths::Env::from_process();
-    let paths: Paths = paths::resolve(&env, config);
-    let display = std::env::var("WAYLAND_DISPLAY").context("WAYLAND_DISPLAY is unset")?;
+    let display = paths::display_name()?;
     let runtime_dir = paths.runtime_dir()?.to_path_buf();
-    let _lock = match lock::acquire_at(&runtime_dir, &lock::settings_file_name(&display)) {
-        Ok(lock) => lock,
-        Err(LockError::AlreadyRunning { .. }) => {
-            println!("chibipop settings is already open for WAYLAND_DISPLAY={display}");
-            return Ok(());
-        }
-        Err(LockError::Io(e)) => return Err(e).context("acquiring the settings lock"),
-    };
     if let Some(parent) = paths.config_file.parent() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("creating {}", parent.display()))?;
     }
     let db_path = paths.data_dir.join("chibipop.sqlite");
     let library_dir = paths.data_dir.join("library");
-    let (form, dicts) = load_form(&paths.config_file, &db_path, &library_dir)?;
+    let (_lock, server, search, (form, dicts)) = match session {
+        Some(session) => {
+            let (mut form, dicts) = form_of(&session.catalog, &db_path, &library_dir);
+            form.select_profile(&session.profile_id, &dicts)?;
+            (session.lock, Some(session.server), Some(session.window), (form, dicts))
+        }
+        None => match lock::acquire_at(&runtime_dir, &lock::settings_file_name(&display)) {
+            Ok(lock) => {
+                (lock, None, None, load_form(&paths.config_file, &db_path, &library_dir)?)
+            }
+            Err(LockError::AlreadyRunning { .. }) => {
+                println!("chibipop settings is already open for WAYLAND_DISPLAY={display}");
+                return Ok(());
+            }
+            Err(LockError::Io(e)) => return Err(e).context("acquiring the settings lock"),
+        },
+    };
     let log_path = paths.log_file();
     let state = AppState {
         socket: runtime_dir.join(control::file_name(&display)),
@@ -250,6 +263,7 @@ pub fn run(config: Option<PathBuf>) -> Result<()> {
             label: "Japanese (ja)".to_string(),
             available: true,
         }],
+        search,
         inner: Mutex::new(Inner { form, dicts }),
     };
     tauri::Builder::default()
@@ -257,14 +271,36 @@ pub fn run(config: Option<PathBuf>) -> Result<()> {
         .manage(state)
         .setup(move |app| {
             if let Some(window) = app.get_webview_window("main") {
-                window.set_title(&format!("Chibipop v{}", env!("CARGO_PKG_VERSION")))?;
+                match &app.state::<AppState>().search {
+                    Some(search) => {
+                        window.set_title(search.title())?;
+                        window.set_min_size(Some(tauri::LogicalSize::new(420.0, 320.0)))?;
+                        window.set_size(tauri::LogicalSize::new(760.0, 640.0))?;
+                    }
+                    None => {
+                        window.set_title(&format!("Chibipop v{}", env!("CARGO_PKG_VERSION")))?;
+                    }
+                }
                 window.show()?;
             }
             let handle = app.handle().clone();
+            if let Some(server) = server {
+                std::thread::Builder::new()
+                    .name("search-ipc".to_string())
+                    .spawn(move || search::listen(handle, server))?;
+                return Ok(());
+            }
             std::thread::Builder::new()
                 .name("chibipop-log".to_string())
                 .spawn(move || watch_log(handle, log_path))?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::Focused(focused) = event {
+                if let Some(search) = &window.state::<AppState>().search {
+                    search.set_presence(Some(*focused), None);
+                }
+            }
         })
         .invoke_handler(tauri::generate_handler![
             get_initial_state,
@@ -286,7 +322,11 @@ pub fn run(config: Option<PathBuf>) -> Result<()> {
             load_popup_assets,
             save_popup_assets,
             reset_popup_assets,
-            take_pending_sentence,
+            search::take_pending_sentence,
+            search::linux_pointer,
+            search::search_dictionary,
+            search::search_add_to_anki,
+            search::write_edited_anki_card,
             check_for_updates,
             clear_lookup_cache,
             quit_app,
@@ -615,11 +655,6 @@ fn reset_popup_assets(
     Ok(state.assets_changed(&app, &format!("Reset popup assets to {theme} theme.")))
 }
 
-#[tauri::command(rename_all = "snake_case")]
-fn take_pending_sentence() -> Option<String> {
-    None
-}
-
 #[tauri::command(async, rename_all = "snake_case")]
 fn check_for_updates() -> Reply<view::UpdateCheckDto> {
     let current = env!("CARGO_PKG_VERSION");
@@ -710,7 +745,7 @@ fn linux_set_autostart(state: State<'_, AppState>, on: bool) -> Reply<()> {
 /// Opens a web page in the user's browser.
 #[tauri::command(async, rename_all = "snake_case")]
 fn open_link(url: String) -> Reply<()> {
-    if !url.starts_with("https://") {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
         return Err(format!("Not a web link: {url}"));
     }
     let mut child = std::process::Command::new("xdg-open")

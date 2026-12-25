@@ -330,6 +330,14 @@ fn xdg(value: Option<&Path>) -> Option<&Path> {
     value.filter(|p| p.is_absolute())
 }
 
+/// Return the lock and socket key.
+/// Without this value, no session exists to join.
+/// Do not guess which compositor owns the session.
+pub fn display_name() -> anyhow::Result<String> {
+    std::env::var("WAYLAND_DISPLAY")
+        .map_err(|_| anyhow::anyhow!("WAYLAND_DISPLAY is unset; chibipop needs a Wayland session"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
