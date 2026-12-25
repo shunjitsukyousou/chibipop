@@ -12,8 +12,8 @@ use chibipop::present::DictInfo;
 use chibipop::recommended;
 use chibipop::settings_view::{
     self as view, default_popup_css, installed_recommended, sync_draft, AnkiDetectDto,
-    DraftUpdateDto, OcrLanguageDto, PluginInfoDto, ProfileActionDto, RecommendedResultDto,
-    RuntimeStatusDto, SettingsStateDto, UpdateCheckDto,
+    DraftUpdateDto, OcrLanguageDto, PluginInfoDto, ProfileActionDto,
+    RecommendedProgressEvent, RecommendedResultDto, RuntimeStatusDto, SettingsStateDto, UpdateCheckDto,
 };
 use chibipop::settings::{self, DictionaryWork, SettingsForm};
 use chibipop::update;
