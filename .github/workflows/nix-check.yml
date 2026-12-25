@@ -1,0 +1,23 @@
+name: Nix check (temporary)
+on:
+  push:
+    branches: [fix/nix-shared-ui]
+permissions:
+  contents: read
+jobs:
+  nix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cachix/install-nix-action@v31
+      - run: nix build -L .#default 2>&1 | tail -n 150; test "${PIPESTATUS[0]}" = 0
+      - name: Smoke test
+        run: |
+          ls -la result/bin; result/bin/chibipop --version; result/bin/chibipop-ui --check
+          ldd result/bin/chibipop-ui | grep -E 'webkit|not found'
+          export XDG_RUNTIME_DIR=$(mktemp -d) HOME=$(mktemp -d) WAYLAND_DISPLAY=none GDK_BACKEND=x11
+          mkdir -p "$HOME/.config"
+          nix shell --inputs-from . nixpkgs#xvfb-run nixpkgs#dbus nixpkgs#xdotool -c xvfb-run -a \
+            dbus-run-session --config-file="$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#dbus.out)/share/dbus-1/session.conf" \
+            bash -c 'result/bin/chibipop settings & sleep 25; xdotool search --name "Chibipop v" getwindowname; pgrep -a chibipop-ui' 2>&1 | tee log
+          grep -q 'Chibipop v' log
