@@ -277,13 +277,14 @@ mod tests {
         (all, last)
     }
 
-    /// Every name in the library, sorted. A rollback must restore this
-    /// list.
+    /// Every name in the library, sorted. A rollback
+    /// must restore it. The role cache is disposable.
     fn listing(dir: &Path) -> Vec<String> {
         let mut names: Vec<String> = std::fs::read_dir(dir)
             .unwrap()
             .flatten()
             .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| name != ".roles-v1.json")
             .collect();
         names.sort();
         names
