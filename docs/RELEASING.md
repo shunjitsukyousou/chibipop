@@ -30,9 +30,11 @@ chibipop-vX.Y.Z-windows-x64/
   plugins/meikiocr/plugin.toml
   plugins/meikiocr/adapter.py
   plugins/meikiocr/config.toml
-  plugins/weipomu-ocr/         the weipomu-ocr engine and models, ~24 MiB
+  plugins/little-ocr/          little-ocr.exe, plugin.toml, config.toml, README.md
+    models/                    the little-ocr models, pinned (see below)
+  plugins/weipomu-ocr/         the weipomu-ocr engine and models, ~26 MiB
     weipomu-ocr.exe
-    model.bin  detector.bin  lm.bin
+    model.bin  detector.bin  names.bin  lm.bin
     plugin.toml
     SHA256SUMS.txt
     README.md
@@ -59,6 +61,26 @@ thread cap — the user edits that file, never `adapter.py` or `plugin.toml`.
 **`plugins/weipomu-ocr/` is a prebuilt third-party engine.** Its author supplies
 the whole folder. Never edit a file in it. To update the engine, replace the
 folder and check it with `sha256sum -c SHA256SUMS.txt`.
+
+### The little-ocr pin
+
+The zip carries the models of one little-ocr release. The Windows job
+downloads the release that `LITTLE_OCR_TAG` names in
+`.github/workflows/release.yml`. It does not take the latest release.
+The latest release can carry a detector that regresses chibipop. The
+`det_v5` detector in little-ocr v1.5.1 scored 70.67% on kanken (v1.3:
+91.59%) and 30% stress CER (v1.3: 6%).
+
+The job checks the zip against `SHA256SUMS.txt`. It unzips the models
+and checks every file that the sums file lists. It then checks
+`det_q8.ldet` against `LITTLE_OCR_DET_SHA256`, the pinned detector
+hash. A mismatch fails the job before any asset exists.
+
+To move the pin:
+
+1. Benchmark the new little-ocr bundle in chibipop.
+2. Change `LITTLE_OCR_TAG` and `LITTLE_OCR_DET_SHA256` in one commit.
+3. Update the model footprint in [`BENCHMARKS.md`](BENCHMARKS.md).
 
 ### The Linux tarball
 

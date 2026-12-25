@@ -61,16 +61,45 @@ fn small_kana_for(c: char) -> Option<char> {
         'ヤ' => Some('ャ'),
         'ユ' => Some('ュ'),
         'ヨ' => Some('ョ'),
+        'あ' => Some('ぁ'),
+        'い' => Some('ぃ'),
+        'う' => Some('ぅ'),
+        'え' => Some('ぇ'),
+        'お' => Some('ぉ'),
+        'ア' => Some('ァ'),
+        'イ' => Some('ィ'),
+        'ウ' => Some('ゥ'),
+        'エ' => Some('ェ'),
+        'オ' => Some('ォ'),
         _ => None,
     }
 }
 
+/// Return true for small kana that need no OCR list.
+/// A small vowel needs one.
+fn small_kana_by_default(small: char) -> bool {
+    !matches!(small, 'ぁ' | 'ぃ' | 'ぅ' | 'ぇ' | 'ぉ' | 'ァ' | 'ィ' | 'ゥ' | 'ェ' | 'ォ')
+}
+
+/// Return true when the OCR list at `pos` offers
+/// `small`. Without a list, use the default.
+fn ocr_allows(candidates: &[crate::text::OcrCandidates], pos: usize, small: char) -> bool {
+    match candidates.iter().find(|c| (c.start..c.start + c.char_count).contains(&pos)) {
+        Some(c) => c.alternatives.iter().any(|alt| alt.chars().nth(pos - c.start) == Some(small)),
+        None => small_kana_by_default(small),
+    }
+}
+
 /// Build 1- and 2-edit small-kana variants.
-fn small_kana_variants(chars: &[char]) -> Vec<(String, usize)> {
+fn small_kana_variants(
+    chars: &[char],
+    allow: &dyn Fn(usize, char) -> bool,
+) -> Vec<(String, usize)> {
     let subs: Vec<(usize, char)> = chars
         .iter()
         .enumerate()
         .filter_map(|(i, &c)| small_kana_for(c).map(|s| (i, s)))
+        .filter(|&(i, small)| allow(i, small))
         .collect();
     if subs.is_empty() {
         return Vec::new();
@@ -229,7 +258,9 @@ impl LookupEngine {
         text: &str,
         chinese: bool,
     ) -> Result<Vec<Hit>> {
-        self.run_with(dict, text, chinese, !chinese)
+        self.run_with(dict, text, chinese, &|_, small| {
+            !chinese && small_kana_by_default(small)
+        })
     }
 
     /// Looks up Japanese OCR text. Tries likely misreads.
@@ -243,20 +274,22 @@ impl LookupEngine {
             cursor_byte -= 1;
         }
         let suffix = &span.text[cursor_byte..];
-        let hits = self.run(dict, suffix)?;
+        let trimmed_start = suffix.trim_start();
+        let leading_trimmed = suffix.chars().count() - trimmed_start.chars().count();
+        let base_char_offset = span.text[..cursor_byte].chars().count() + leading_trimmed;
+        let hits = self.run_with(dict, suffix, false, &|i, small| {
+            ocr_allows(&span.candidates, base_char_offset + i, small)
+        })?;
         let top1_max_matched = hits.iter().map(|h| h.match_len).max().unwrap_or(0);
         if top1_max_matched >= 2 {
             return Ok(hits);
         }
 
-        let trimmed_start = suffix.trim_start();
-        let leading_trimmed = suffix.chars().count() - trimmed_start.chars().count();
         let cleaned = clean_input(suffix);
         if cleaned.is_empty() {
             return Ok(hits);
         }
         let chars: Vec<char> = cleaned.chars().collect();
-        let base_char_offset = span.text[..cursor_byte].chars().count() + leading_trimmed;
 
         let variants = ocr_candidate_variants(&chars, base_char_offset, &span.candidates);
         let mut seen = HashSet::with_capacity(variants.len() + 1);
@@ -267,7 +300,7 @@ impl LookupEngine {
             if !seen.insert(variant.clone()) {
                 continue;
             }
-            let cand_hits = self.run_with(dict, &variant, false, false)?;
+            let cand_hits = self.run_with(dict, &variant, false, &|_, _| false)?;
             let cand_max = cand_hits.iter().map(|h| h.match_len).max().unwrap_or(0);
             if cand_max > best_len {
                 best_len = cand_max;
@@ -285,7 +318,7 @@ impl LookupEngine {
         dict: &D,
         text: &str,
         chinese: bool,
-        allow_small_kana: bool,
+        allow_small_kana: &dyn Fn(usize, char) -> bool,
     ) -> Result<Vec<Hit>> {
         let cleaned = clean_input(text);
         if cleaned.is_empty() {
@@ -355,23 +388,21 @@ impl LookupEngine {
                 }
             }
 
-            if allow_small_kana {
-                for (variant, edits) in small_kana_variants(&chars[..prefix_len]) {
-                    for row in dict.terms_for(&variant)? {
-                        let s = score(prefix_len, row.freq, kana_bonus(0, &row.surface));
-                        insert_candidate(
-                            &mut best,
-                            Candidate {
-                                row,
-                                match_len: prefix_len,
-                                steps: 0,
-                                whole: true,
-                                edits,
-                                score: s,
-                                process: Vec::new(),
-                            },
-                        );
-                    }
+            for (variant, edits) in small_kana_variants(&chars[..prefix_len], allow_small_kana) {
+                for row in dict.terms_for(&variant)? {
+                    let s = score(prefix_len, row.freq, kana_bonus(0, &row.surface));
+                    insert_candidate(
+                        &mut best,
+                        Candidate {
+                            row,
+                            match_len: prefix_len,
+                            steps: 0,
+                            whole: true,
+                            edits,
+                            score: s,
+                            process: Vec::new(),
+                        },
+                    );
                 }
             }
         }
@@ -478,7 +509,8 @@ fn ocr_candidate_variants(
         if rel >= chars.len() {
             continue;
         }
-        has_engine_pos[rel] = true;
+        let end = (rel + cand.char_count).min(chars.len());
+        has_engine_pos[rel..end].fill(true);
         for (idx, alt) in cand.alternatives.iter().take(2).enumerate() {
             let alt_len = alt.chars().count();
             if alt_len == 0 || rel + alt_len > chars.len() {
@@ -817,6 +849,49 @@ mod tests {
     }
 
     #[test]
+    fn small_kana_fallback_respects_the_ocr_list() {
+        let mut d = FakeDictionary::new();
+        d.add_term("しゅき", Some("手記"), Some("しゅき"), "", Some(4000), 1, 1);
+        d.add_entry(1, 1, &glossary("memoir", ""));
+        d.add_term("し", Some("死"), Some("し"), "", Some(500), 2, 1);
+        d.add_entry(2, 1, &glossary("death", ""));
+        d.add_term("デイ", None, Some("デイ"), "", Some(500), 3, 1);
+        d.add_entry(3, 1, &glossary("day", ""));
+        d.add_term("ディープ", None, Some("ディープ"), "", Some(9000), 4, 1);
+        d.add_entry(4, 1, &glossary("deep", ""));
+        let top = |alternatives: Option<&[&str]>, start: usize, text: &str| {
+            let candidates = alternatives
+                .map(|a| crate::text::OcrCandidates {
+                    start,
+                    char_count: 1,
+                    alternatives: a.iter().map(|s| s.to_string()).collect(),
+                })
+                .into_iter()
+                .collect();
+            let span = crate::text::TextSpan {
+                text: text.to_string(),
+                cursor_byte_offset: text.find(['し', 'デ']).unwrap(),
+                anchor: crate::geom::PhysRect { x: 0, y: 0, w: 10, h: 10 },
+                geom: Vec::new(),
+                candidates,
+            };
+            engine().run_ocr(&d, &span).unwrap()[0].match_len
+        };
+        // No list, a doubtful list, then no doubt.
+        assert_eq!(top(None, 0, "しゆき"), 3);
+        assert_eq!(top(Some(&["ゅ"]), 1, "しゆき"), 3);
+        assert_eq!(top(Some(&[]), 1, "しゆき"), 1);
+        assert_eq!(top(Some(&["ゎ"]), 1, "しゆき"), 1);
+        // Offsets before the cursor count too.
+        assert_eq!(top(Some(&[]), 2, "あしゆき"), 1);
+        assert_eq!(top(Some(&[]), 1, "あしゆき"), 3);
+        // A small vowel needs an OCR list.
+        assert_eq!(top(None, 0, "デイープ"), 2);
+        assert_eq!(top(Some(&["ィ"]), 1, "デイープ"), 4);
+        assert_eq!(top(Some(&[]), 1, "デイープ"), 2);
+    }
+
+    #[test]
     fn small_kana_ocr_fallback() {
         let mut d = FakeDictionary::new();
         d.add_term("てんじょう", Some("天井"), Some("てんじょう"), "", Some(4000), 1, 1);
@@ -868,6 +943,7 @@ mod tests {
                     0,
                     vec![crate::text::OcrCandidates {
                         start: 0,
+                        char_count: 1,
                         alternatives: vec!["末".to_string()],
                     }],
                 ),
@@ -888,6 +964,7 @@ mod tests {
                     prefix_bytes,
                     vec![crate::text::OcrCandidates {
                         start: 1,
+                        char_count: 1,
                         alternatives: vec!["末".to_string()],
                     }],
                 ),
@@ -943,6 +1020,7 @@ mod tests {
                     0,
                     vec![crate::text::OcrCandidates {
                         start: 0,
+                        char_count: 1,
                         alternatives: vec!["責".to_string()],
                     }],
                 ),
@@ -958,6 +1036,7 @@ mod tests {
                     0,
                     vec![crate::text::OcrCandidates {
                         start: 0,
+                        char_count: 1,
                         alternatives: vec!["自".to_string()],
                     }],
                 ),
@@ -977,6 +1056,7 @@ mod tests {
                     0,
                     vec![crate::text::OcrCandidates {
                         start: 2,
+                        char_count: 1,
                         alternatives: vec!["達".to_string()],
                     }],
                 ),

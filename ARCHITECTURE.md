@@ -175,6 +175,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - Parent hover preserves a child while the cursor crosses its source-word-to-popup sticky region.
 - Returning to a parent retires its descendants. Root dismissal hides the complete popup chain.
 - Popup-entry events control parent navigation. Screen cursor samples do not retire descendants.
+- On Windows, a hidden popup page reports no pointer leave. Each dispatch tick drops a hover mark
+  when its popup is gone or the cursor is outside the popup rectangle. A stale mark would send each
+  lookup Bind to the popup and block outside-click dismissal.
 - Hover and shortcut lookups ignore stale results after navigation or a capture hide. Selection drags do not open child popups.
 
 - `TextMeasure` takes an ordered list of styled spans and a wrap width. It returns
@@ -363,6 +366,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   returns true. `TextSource` then reads the full display with one call and keeps the lines.
   The kept lines answer until a text-sized change occurs in the capture box around the pointer.
   A page needs no growth, wrap probe, tile, or sentence tile.
+- `Config::default()` selects weipomu-ocr on Windows. Only a new installation has this
+  configuration. A blank full profile uses weipomu-ocr when that plugin is enabled. A saved
+  file keeps its engine. A file without an engine key uses Windows OCR.
 - A disabled selection and a failed plugin start use Windows OCR. A strike-disabled plugin
   shuts down its host before reporting unavailable, which closes its process tree.
 - The MeikiOCR adapter caps ONNX and OpenCV worker threads through `config.toml`.
@@ -582,6 +588,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   change `ocr.language`. A disabled Dictionary of the other language stays hidden.
 - The Windows popup sets its `lang` attribute from `ocr.language`. For Chinese text, a Microsoft
   Chinese font replaces the default Japanese font. A font that the user selected stays first.
+- When the OCR gives a `candidates` list for a character, the small-kana fallback and the
+  static confusion pairs use only that list. An empty list turns both off for the character.
+  Small vowels (`イ` as `ィ`) are tried only when a list offers them.
 
 ## Verification
 
