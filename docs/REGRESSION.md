@@ -2478,6 +2478,8 @@ Use one 32-bit game and one 64-bit game.
 10. Change the size of the game window. The count continues.
 11. Turn on **Send to NihongoTracker** and read for a minute in a linked game. The play session on
     its dashboard shows the characters. No log exists. Click **Log**. The form has the same count.
+    Look up two words in the game and one in the text window, one of them two times in the same line.
+    Then save the log. The page of the title in NihongoTracker counts three lookups.
 12. Read the first line of a game. The text window opens, and the game keeps the focus. Look up a
     word in the window, also after a scroll, a resize, a move to another display, and with vertical text.
     The log shows no OCR for these lookups. Add a card. Its sentence is the sentence of the window.

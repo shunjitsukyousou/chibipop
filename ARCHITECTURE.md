@@ -399,7 +399,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `text::exact` holds text that a program supplies with its place. A hover with this text skips capture
   and OCR. The text window reports the box of each visible character. A browser answers through UI
   Automation on a thread of its own, and OCR stays the fallback.
-- `tracker` adds the count to a NihongoTracker play session. It must never make a log.
+- `tracker` adds the counts of characters and lookups to a NihongoTracker play session. It must never
+  make a log, and it must never send a word.
+- `LookupCounter` counts the root popup over the game or the text window. A word counts one time for
+  each line, after 500 ms. A popup over another popup does not count.
 
 ## Japanese analysis
 

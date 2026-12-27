@@ -2,7 +2,7 @@
 
 use super::TrackerState;
 use chibipop::geom::PhysRect;
-use chibipop::hook::reading::{Journal, LineCounter, ScreenWatch, TextLine};
+use chibipop::hook::reading::{Journal, LineCounter, LineKind, LookupCounter, ScreenWatch, TextLine};
 use chibipop::text::Frame;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -50,8 +50,15 @@ impl Camera {
     }
 }
 
+/// The new counts of one game.
+#[derive(Clone, Copy, Default)]
+struct Counts {
+    characters: usize,
+    lookups: usize,
+}
+
 struct Sender {
-    tx: Option<mpsc::Sender<(String, usize)>>,
+    tx: Option<mpsc::Sender<(String, Counts)>>,
     thread: Option<std::thread::JoinHandle<()>>,
     url: String,
     state: Arc<Mutex<TrackerState>>,
@@ -77,13 +84,13 @@ impl Drop for Sender {
     }
 }
 
-fn send_all(url: &str, rx: &mpsc::Receiver<(String, usize)>, state: &Mutex<TrackerState>) {
-    let mut kept: Vec<(String, Instant, usize)> = Vec::new();
+fn send_all(url: &str, rx: &mpsc::Receiver<(String, Counts)>, state: &Mutex<TrackerState>) {
+    let mut kept: Vec<(String, Instant, Counts)> = Vec::new();
     let mut next = Instant::now() + SEND_EVERY;
     loop {
         let ended = match rx.recv_timeout(next.saturating_duration_since(Instant::now())) {
-            Ok((path, characters)) => {
-                kept.push((path, Instant::now(), characters));
+            Ok((path, counts)) => {
+                kept.push((path, Instant::now(), counts));
                 false
             }
             Err(mpsc::RecvTimeoutError::Timeout) => false,
@@ -94,17 +101,21 @@ fn send_all(url: &str, rx: &mpsc::Receiver<(String, usize)>, state: &Mutex<Track
         }
         next = Instant::now() + SEND_EVERY;
         kept.retain(|(_, at, _)| at.elapsed() < SEND_LIMIT);
-        let mut sums: HashMap<String, usize> = HashMap::new();
-        for (path, _, characters) in &kept {
-            *sums.entry(path.clone()).or_default() += characters;
+        let mut sums: HashMap<String, Counts> = HashMap::new();
+        for (path, _, counts) in &kept {
+            let sum = sums.entry(path.clone()).or_default();
+            sum.characters += counts.characters;
+            sum.lookups += counts.lookups;
         }
-        for (path, characters) in sums {
-            let now = match chibipop::tracker::add_characters(url, &path, characters) {
+        for (path, Counts { characters, lookups }) in sums {
+            let now = match chibipop::tracker::add_characters(url, &path, characters, lookups) {
                 Ok(true) => {
                     kept.retain(|(other, _, _)| *other != path);
                     TrackerState::Sent
                 }
                 Ok(false) => TrackerState::Unlinked,
+                // An older tracker refuses lookups without characters.
+                Err(_) if characters == 0 => continue,
                 Err(error) => {
                     eprintln!("chibipop: {error:#}");
                     TrackerState::Offline
@@ -125,6 +136,7 @@ fn send_all(url: &str, rx: &mpsc::Receiver<(String, usize)>, state: &Mutex<Track
 pub struct Reader {
     path: String,
     counter: LineCounter,
+    lookups: LookupCounter,
     total: usize,
     camera: Option<Camera>,
     sender: Option<Sender>,
@@ -168,6 +180,7 @@ impl Reader {
             self.settle();
             self.path = path.to_string();
             self.counter = LineCounter::default();
+            self.lookups = LookupCounter::default();
             self.clear();
             self.opened = false;
         }
@@ -216,7 +229,11 @@ impl Reader {
             self.wants_window = true;
         }
         let now = Instant::now();
-        self.added.extend(self.journal.add(self.counter.kind(text, exact), text, now));
+        let kind = self.counter.kind(text, exact);
+        if kind == LineKind::New {
+            self.lookups.next_line();
+        }
+        self.added.extend(self.journal.add(kind, text, now));
         let characters = self.counter.read(text, exact, now);
         self.add(characters);
     }
@@ -232,8 +249,22 @@ impl Reader {
             return;
         }
         self.total += characters;
+        self.send(Counts { characters, lookups: 0 });
+    }
+
+    /// Takes the word of the popup over the game or the text window.
+    pub fn look_up(&mut self, word: Option<&str>) {
+        if self.lookups.see(word, Instant::now()) {
+            self.send(Counts { characters: 0, lookups: 1 });
+        }
+    }
+
+    fn send(&self, counts: Counts) {
+        if self.path.is_empty() {
+            return;
+        }
         if let Some(tx) = self.sender.as_ref().and_then(|sender| sender.tx.as_ref()) {
-            let _ = tx.send((self.path.clone(), characters));
+            let _ = tx.send((self.path.clone(), counts));
         }
     }
 

@@ -1690,6 +1690,20 @@ pub fn run(
                     }
                 }
             }
+            let looked_up = if controller.popup_depth() == 0 {
+                controller.popup()
+            } else {
+                controller.parent_popup(0)
+            };
+            let word = looked_up.filter(|view| {
+                let anchor = view.anchor;
+                let middle = PhysPoint { x: anchor.x + anchor.w / 2, y: anchor.y + anchor.h / 2 };
+                let game = game_hook.reader.path();
+                program.as_ref().is_some_and(|program| chibipop::hook::same_path(&program.path, game))
+                    || pointed.over_page(middle)
+            }).and_then(|view| view.presentation.top.as_ref())
+                .and_then(|card| card.written.as_deref().or(card.reading.as_deref()));
+            game_hook.reader.look_up(word);
             if let Some(notice) = game_hook.take_notice() {
                 if let Some(t) = tray.as_ref() {
                     t.notify("chibipop", &notice);

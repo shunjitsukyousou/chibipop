@@ -1775,4 +1775,5 @@ only on a click.
 **What it needs.** An on/off setting and a clear button, because `ARCHITECTURE.md` says that
 lookup content reaches disk only with the lookup log on. That rule must change with it. The file
 must also join `is_preserved_user_path` in `src/update.rs`, or an update can replace it. Open
-question: does a hover count, or only a popup that stays open for a moment?
+question: does a hover count, or only a popup that stays open for a moment? `LookupCounter` in
+`src/hook/reading.rs` uses 500 ms and one count for each line. It keeps no words on the disk.
