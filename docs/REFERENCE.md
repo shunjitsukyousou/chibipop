@@ -694,7 +694,7 @@ browser-ocr = false             # Windows: true = OCR in browsers instead of the
 [hook]                          # Windows: text from games
 folder = ""                     # LunaTranslator folder; empty = `lunahook` beside the program
 
-tracker = false                 # send the character count to NihongoTracker
+tracker = false                 # send the counts of characters and lookups to NihongoTracker
 tracker-url = ""                # empty = http://127.0.0.1:3000
 keep-window-closed = false      # true = the text window opens only by hand
 

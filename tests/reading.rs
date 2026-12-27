@@ -1,7 +1,7 @@
 //! These tests follow the text of a game from the screen to a character count.
 
 use chibipop::geom::{PhysPoint, PhysRect};
-use chibipop::hook::reading::{Journal, LineCounter, LineKind, ScreenWatch, TextBox};
+use chibipop::hook::reading::{Journal, LineCounter, LineKind, LookupCounter, ScreenWatch, TextBox};
 use chibipop::hook::HookConfig;
 use chibipop::text::exact::{is_furigana, Page, PageLine, PointedText};
 use std::time::{Duration, Instant};
@@ -35,6 +35,24 @@ fn text_that_grows_counts_only_the_new_part() {
     let page = format!("{SECOND}\n{FIRST}");
     counter.read(&page, false, start + Duration::from_secs(5));
     assert_eq!(12, counter.settle(start + Duration::from_secs(9)));
+}
+
+#[test]
+fn a_word_counts_one_time_for_each_line() {
+    let start = Instant::now();
+    let at = |ms| start + Duration::from_millis(ms);
+    let mut counter = LookupCounter::default();
+    assert!(!counter.see(Some("窓"), at(0)));
+    // The pointer passed the first word.
+    assert!(!counter.see(Some("静か"), at(300)));
+    assert!(!counter.see(Some("静か"), at(700)));
+    assert!(counter.see(Some("静か"), at(900)));
+    assert!(!counter.see(Some("静か"), at(2000)));
+    counter.see(None, at(3000));
+    counter.see(Some("静か"), at(4000));
+    assert!(!counter.see(Some("静か"), at(5000)), "the same line");
+    counter.next_line();
+    assert!(counter.see(Some("静か"), at(6000)));
 }
 
 #[test]

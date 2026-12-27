@@ -366,7 +366,9 @@ line of the backlog, and a line that you skip do not count.
 With a text box, chibipop reads the box with your **Text reader** each time the
 text changes. With Google Lens, each read sends a picture of the box to Google.
 
-Turn on **Send to NihongoTracker** to add the count to your play session there.
+Turn on **Send to NihongoTracker** to add the count to your play session there. chibipop
+also sends how many words you looked up, and never the words. A word counts one time for each
+line, and only when its popup stays open for half a second.
 chibipop never makes a log. Open the dashboard of NihongoTracker, check the
 session, and click **Log** or **Discard**.
 

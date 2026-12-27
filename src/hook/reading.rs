@@ -108,6 +108,43 @@ impl LineCounter {
     }
 }
 
+/// A popup that closes sooner does not count, such as one that the pointer passed.
+const LOOKUP_STAYS: Duration = Duration::from_millis(500);
+
+/// Counts the words that the user looks up. A word counts one time for each line.
+#[derive(Debug, Default)]
+pub struct LookupCounter {
+    counted: Vec<String>,
+    shown: Option<(String, Instant)>,
+}
+
+impl LookupCounter {
+    /// Takes the word of the open popup. Returns true when it now counts.
+    pub fn see(&mut self, word: Option<&str>, now: Instant) -> bool {
+        let Some(word) = word else {
+            self.shown = None;
+            return false;
+        };
+        let since = match &self.shown {
+            Some((shown, since)) if shown == word => *since,
+            _ => {
+                self.shown = Some((word.to_string(), now));
+                now
+            }
+        };
+        if now.duration_since(since) < LOOKUP_STAYS || self.counted.iter().any(|old| old == word) {
+            return false;
+        }
+        self.counted.push(word.to_string());
+        true
+    }
+
+    /// A new line can count the same words again.
+    pub fn next_line(&mut self) {
+        self.counted.clear();
+    }
+}
+
 /// The longest time that one line adds to the reading time.
 const LONGEST_READ: Duration = Duration::from_secs(90);
 /// The lines that the text window keeps.
