@@ -277,8 +277,10 @@ The fixed socket verbs remain supported. See the
   in **Follow pointer** mode only. Windows shows it on the
   **Text recognition** tab. Linux shows it on the **Shortcuts** tab.
 - **Text language** (**Text recognition** tab) — **Windows OCR only.**
-  This setting selects an installed OCR language. A plugin uses its own
-  language and disables this control. Linux uses Japanese OCR.
+  This setting selects an installed OCR language. Google Lens finds the
+  language itself, so Settings hides this control. To change between Japanese
+  and Chinese lookup, [switch the language](#switch-between-japanese-and-chinese).
+  Linux uses Japanese OCR.
 - **Popup settings** (**Popup** tab) — **Max width** defaults to `35%`.
   **Hover over popup text to open sub-popups** (`popup.sub_popups`) defaults to
   off. **Show other matching entries in side panel** (`popup.side_panel`)
@@ -834,10 +836,11 @@ style.
 
 ## 9. Changing the OCR engine
 
-**Windows only.** By default, chibipop reads the screen with Windows OCR,
-the engine that is built into Windows. You can replace it with a different
-engine. The settings window calls the engine the **Text reader**, and it
-calls a replacement an extension.
+**Windows only.** On a new install, chibipop reads the screen with Google
+Lens. An install from before this change keeps its engine. You can select
+Windows OCR, the engine that is built into Windows, or a different engine.
+The settings window calls the engine the **Text reader**, and it calls a
+replacement an extension.
 
 On Linux, there is nothing to change. The Linux build always uses
 **meikiocr**, which comes with it. See [`docs/LINUX.md`](LINUX.md).
@@ -850,7 +853,10 @@ chibipop handles dictionary lookup, the popup, and the highlight.
 ### Use Google Lens
 
 Google Lens is the most accurate reader. It reads Japanese and Chinese, and
-it needs an internet connection.
+it needs an internet connection. It is the default on a new install.
+
+To read offline, set **Text reader** to **Built-in (Windows OCR)**.
+To select Google Lens again:
 
 1. Open **Text recognition** or **Quick Setup**.
 2. Set **Text reader** to **Google Lens**.

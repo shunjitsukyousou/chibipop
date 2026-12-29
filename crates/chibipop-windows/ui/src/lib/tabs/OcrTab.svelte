@@ -48,33 +48,36 @@
         <div class="inline-note">
           Google Lens sends a picture of the whole display under the pointer to Google. Close private
           windows, or limit lookup to your games under "Where to look up".
+          To switch between Japanese and Chinese, use the tray menu or a Switch language shortcut.
         </div>
       {/if}
     </div>
 
-    <div class="stacked-field">
-      <div class="field-label">
-        <div class="field-label-main"><span>Text language</span></div>
-        <div class="field-help">Unavailable built-in languages require Windows language support.</div>
-      </div>
-      <div class="field-control">
-        <select bind:value={cfg.ocr.language} onchange={onDirty}>
-          {#each ocrLanguages as lang}
-            <option value={lang.tag}>
-              {lang.label.includes(`(${lang.tag})`) ? lang.label : `${lang.label} (${lang.tag})`}{lang.available ? '' : ' — not installed'}
-            </option>
-          {/each}
-          {#if !ocrLanguages.some((l) => l.tag === cfg.ocr.language)}
-            <option value={cfg.ocr.language}>{cfg.ocr.language}</option>
-          {/if}
-        </select>
-      </div>
-      {#if cfg.ocr.engine === 'builtin' && selectedLanguage && !selectedLanguage.available}
-        <div class="inline-note">
-          Windows OCR language pack for "{selectedLanguage.label}" is not installed.
+    {#if cfg.ocr.engine !== 'google-lens'}
+      <div class="stacked-field">
+        <div class="field-label">
+          <div class="field-label-main"><span>Text language</span></div>
+          <div class="field-help">Unavailable built-in languages require Windows language support.</div>
         </div>
-      {/if}
-    </div>
+        <div class="field-control">
+          <select bind:value={cfg.ocr.language} onchange={onDirty}>
+            {#each ocrLanguages as lang}
+              <option value={lang.tag}>
+                {lang.label.includes(`(${lang.tag})`) ? lang.label : `${lang.label} (${lang.tag})`}{lang.available ? '' : ' — not installed'}
+              </option>
+            {/each}
+            {#if !ocrLanguages.some((l) => l.tag === cfg.ocr.language)}
+              <option value={cfg.ocr.language}>{cfg.ocr.language}</option>
+            {/if}
+          </select>
+        </div>
+        {#if cfg.ocr.engine === 'builtin' && selectedLanguage && !selectedLanguage.available}
+          <div class="inline-note">
+            Windows OCR language pack for "{selectedLanguage.label}" is not installed.
+          </div>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   <div class="field-row">

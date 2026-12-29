@@ -1182,6 +1182,7 @@ construction, not by convention.)*
 
 ### 1.15 OCR language
 
+Set **Text reader** to **Built-in (Windows OCR)**.
 The **Text language** dropdown appears on **Text recognition**.
 
 Switch **Text language**, press Apply, and confirm the **PID is unchanged** — that is the test of
@@ -2529,6 +2530,19 @@ Use an audio server with a recording of 食べる.
 2. Hover 食べる. No kanji entry appears.
 3. Click 食 in the headword. The first Card shows the readings, meanings, and stroke count. Words follow.
 4. Disable that dictionary. The click shows only words.
+
+---
+
+### 1.55 Default text reader and refused archives - added 2026-12-24, not run
+
+1. Start without `chibipop.toml`. **Text reader** shows **Google Lens**, and **Text language** is hidden
+   in **Quick Setup** and **Text recognition**.
+2. Select **Built-in (Windows OCR)**. **Text language** appears with the same value.
+3. Delete the `engine` line from `chibipop.toml` and start again. The reader is **Built-in (Windows OCR)**.
+4. Add a `.zip` that is not a dictionary. An error names the file, and nothing is staged.
+5. Add that file together with a dictionary. The error names the file, and the dictionary is staged.
+6. Set a 1920x1080 display to 150% scale and open Settings. The whole window is above the taskbar, and
+   **Apply** is visible. Select two dictionaries in one dialog and click **Apply**. Both are installed.
 
 ---
 

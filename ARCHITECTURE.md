@@ -361,7 +361,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - The Windows Worker owns the OCR engine. Apply queues engine and enablement changes through
   the existing Worker reload command, replaces the engine on that thread, and drops the old
   plugin host before publishing active status.
-- `text::lens` is the only network OCR engine. A user must select it. Its `OcrEngine::reads_page`
+- `text::lens` is the only network OCR engine. `config::load_or_create` selects it when it creates
+  a config file on Windows. `OcrConfig::default` stays `builtin`, so an existing file without
+  `ocr.engine` never starts to send the screen. Its `OcrEngine::reads_page`
   returns true. `TextSource` then reads the full display with one call and keeps the lines.
   The kept lines answer until a text-sized change occurs in the capture box around the pointer.
   A page needs no growth, wrap probe, tile, or sentence tile.
@@ -593,7 +595,7 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `LookupEngine::run_ocr` tries likely OCR misreads. It takes only Japanese text that OCR read.
   Chinese text, and text that a program or the hook supplies, use `run_for`.
 - Chinese text skips deconjugation and kana substitution. `ocr.language` selects this path for popups
-  and for search.
+  and for search. This is also true for Google Lens, although Settings then hides **Text language**.
 - Windows Settings shows one terms list for each language. `SettingsForm::show_language_list` gives
   Japanese and Chinese each a `per_language` list and selects the visible one. This choice does not
   change `ocr.language`. A disabled Dictionary of the other language stays hidden.

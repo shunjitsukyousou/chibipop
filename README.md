@@ -120,7 +120,7 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Search** | **Dictionary Search** looks up typed words. **Sentence Search** displays a plain clickable sentence with no automatic tokenization or furigana. |
 | **Game text** | Windows only. Reads text straight from a game with the LunaHook files of LunaTranslator. OCR stays the fallback. |
 | **Text window** | Windows only. Shows the lines of the game with your character count, time, and speed. Lookups there and on web pages use the real text without OCR. |
-| **Google Lens** | Windows only. An online text reader for Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
+| **Google Lens** | Windows only. The default text reader of a new install. It is online and reads Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
 | **Chosen programs** | Windows only. Limits screen lookup to the programs that you pick. |
 | **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |
 | **little-ocr Plugin** | Pure-Rust, CPU-only OCR plugin powered by [little-ocr](https://github.com/stellarie/little-ocr). Uses ~3.8 MiB of models and ~3.6 MB RAM with zero Python, PyTorch, or ONNX Runtime, reaching 93.85% end-to-end `vn_benchmark` accuracy. See [Plugins](docs/PLUGINS.md) and [Benchmarks](docs/BENCHMARKS.md). |
@@ -137,8 +137,8 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 
 - **Treat saved screenshots as private.** Anki cards can include a screenshot. chibipop saves a copy in `screenshots`, and Anki stores another copy.
 - Add only plugins that you trust.
-- chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or choose **Google Lens** as the text reader.
-- **Google Lens sends a picture of the display under the pointer to Google.** Close private windows first, or limit lookup to your games with **Only in chosen programs**.
+- chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or use **Google Lens** as the text reader.
+- **Google Lens is the default text reader of a new Windows install. It sends a picture of the display under the pointer to Google.** To read offline, set **Text reader** to **Built-in (Windows OCR)**. Close private windows first, or limit lookup to your games with **Only in chosen programs**.
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
 - On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.

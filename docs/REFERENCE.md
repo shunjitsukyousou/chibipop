@@ -504,6 +504,9 @@ To restore an inherited field:
 3. On Linux, select **Reset** for the field under **Profiles > Profile fields**.
 4. Select **Apply** or **Apply & Restart** to save the change.
 
+A new config file on Windows sets `ocr.engine` to `google-lens`.
+A file without `ocr.engine` uses `builtin`.
+
 Dictionary role lists have ordered `enabled` and `disabled` arrays.
 An explicit empty list means no Dictionary for that role.
 It does not inherit the parent list or enable every installed Dictionary.

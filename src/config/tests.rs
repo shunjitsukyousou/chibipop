@@ -175,6 +175,8 @@ fn missing_and_malformed_files_have_distinct_results() {
     let path = tmp("missing");
     let _ = std::fs::remove_file(&path);
     let created = load_or_create(&path).unwrap();
+    let reader = Platform::current().new_install_reader();
+    assert_eq!(reader, created.resolve("default").unwrap().ocr.engine);
     assert_eq!(created, load_or_create(&path).unwrap());
     std::fs::write(&path, "this is not = = valid toml [[[").unwrap();
     let error = load_or_create(&path).unwrap_err();

@@ -177,7 +177,9 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
    `crates/chibipop-linux/src/ocr/`. The setting `test = false` hides this test
    from `--all-targets`. Therefore, the gate passes on a broken target.
    (`#ocr-engine`)
-6. Never send screen pixels to a network engine that the user did not select.
+6. Never send screen pixels to a network engine that the user did not select. The one
+   exception is Google Lens, the default reader of a new Windows config file. Never change
+   the reader of an existing config file, also when the file does not name one.
    Never add a code path that downloads a model on the first run. Models are
    committed, pinned by hash, and verified two times. (`#ocr-engine`)
 7. Never change the format of release asset names. The update checker in every

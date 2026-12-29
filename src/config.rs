@@ -467,6 +467,14 @@ impl Platform {
             Platform::Linux => "Noto Sans CJK JP",
         }
     }
+
+    /// Returns the text reader for a new config file.
+    pub const fn new_install_reader(self) -> &'static str {
+        match self {
+            Platform::Windows => crate::text::lens::ENGINE,
+            Platform::Linux => "builtin",
+        }
+    }
 }
 
 /// The font family that the popup must use.
@@ -1135,7 +1143,13 @@ pub fn load_or_create(path: &Path) -> Result<Config> {
             Ok(config)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let config = Config::default();
+            let mut config = Config::default();
+            // An existing file keeps its reader.
+            for profile in &mut config.profiles {
+                if let ProfileData::Full { settings } = &mut profile.data {
+                    settings.ocr.engine = Platform::current().new_install_reader().to_string();
+                }
+            }
             config.save(path)?;
             Ok(config)
         }
