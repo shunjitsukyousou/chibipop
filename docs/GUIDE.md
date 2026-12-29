@@ -116,6 +116,8 @@ To use your own files instead:
 2. Select the dictionary `.zip` files from your download folder.
 3. Click **Apply**.
 
+If chibipop cannot use a file, Settings shows its name and does not add it.
+
 On a new install, chibipop opens settings because no dictionary database
 exists. The first build can take a few minutes. chibipop starts lookup live
 after the build completes without a restart.

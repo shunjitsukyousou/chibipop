@@ -391,6 +391,11 @@ export interface RecommendedResultDto {
   failed: string[];
 }
 
+export interface StageAddResultDto {
+  state: SettingsStateDto;
+  refused: string[];
+}
+
 export interface MeikiocrProgressEvent {
   installing: boolean;
   step: string;

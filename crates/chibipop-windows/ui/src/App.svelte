@@ -489,16 +489,27 @@
     }
   }
 
+  function refusedText(refused: string[]): string {
+    if (refused.length === 0) return '';
+    const names = refused.join(', ');
+    return `Not added: ${names}. Each file must be a readable Yomitan dictionary that is not already staged.`;
+  }
+
   async function handleAddDictionaries() {
     if (!state) return;
     try {
       const paths = await pickDictionaryArchives();
       if (!paths || paths.length === 0) return;
       busy = true;
-      const next = await dictionaryStageAdd(buildDraft(), paths);
-      applyState(next, true);
-      dirty = true;
-      setStatus(`Staged ${paths.length} dictionary archive(s). Click Apply/Save to build.`, false);
+      const result = await dictionaryStageAdd(buildDraft(), paths);
+      applyState(result.state, true);
+      const staged = paths.length - result.refused.length;
+      const parts = [refusedText(result.refused)];
+      if (staged > 0) {
+        dirty = true;
+        parts.push(`Staged ${staged} dictionary archive(s). Click Apply/Save to build.`);
+      }
+      setStatus(parts.filter(Boolean).join(' '), result.refused.length > 0);
     } catch (err) {
       setStatus(String(err), true);
     } finally {
@@ -521,7 +532,10 @@
         failure = `Could not download: ${result.failed.join(', ')}.`;
       }
       if (staged > 0) {
-        applyState(await dictionaryStageAdd(buildDraft(), result.paths), true);
+        const added = await dictionaryStageAdd(buildDraft(), result.paths);
+        applyState(added.state, true);
+        staged -= added.refused.length;
+        failure = `${failure} ${refusedText(added.refused)}`.trim();
       }
     } catch (err) {
       failure = String(err);

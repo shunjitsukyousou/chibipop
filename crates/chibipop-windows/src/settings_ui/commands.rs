@@ -174,6 +174,13 @@ pub struct RecommendedResultDto {
     pub failed: Vec<String>,
 }
 
+#[derive(Debug, Clone, Serialize)]
+pub struct StageAddResultDto {
+    pub state: SettingsStateDto,
+    /// File names of the archives that the form refused.
+    pub refused: Vec<String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OcrLanguageDto {
     pub tag: String,
@@ -980,13 +987,17 @@ pub fn dictionary_stage_add(
     state: State<'_, AppState>,
     draft: DraftUpdateDto,
     paths: Vec<String>,
-) -> Result<SettingsStateDto, String> {
+) -> Result<StageAddResultDto, String> {
     let mut inner = state.inner.lock().map_err(|_| "state lock poisoned".to_string())?;
     sync_draft(&mut inner.form, draft);
+    let mut refused = Vec::new();
     for p in paths {
-        inner.form.stage_add(Path::new(&p));
+        let source = Path::new(&p);
+        if inner.form.stage_add(source).is_none() {
+            refused.push(source.file_name().map_or(p.clone(), |n| n.to_string_lossy().into_owned()));
+        }
     }
-    Ok(build_state_dto(&state, &inner))
+    Ok(StageAddResultDto { state: build_state_dto(&state, &inner), refused })
 }
 
 /// Shows the Japanese or the Chinese terms list.

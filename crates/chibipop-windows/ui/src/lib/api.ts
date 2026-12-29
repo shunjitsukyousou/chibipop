@@ -21,6 +21,7 @@ import type {
   SearchResultDto,
   SentenceSearchDto,
   SettingsStateDto,
+  StageAddResultDto,
   SystemDiagnosticsDto,
   UpdateApplyDto,
   UpdateCheckDto,
@@ -109,8 +110,8 @@ export function dictionaryShowLanguage(
 export function dictionaryStageAdd(
   draft: DraftUpdateDto,
   paths: string[],
-): Promise<SettingsStateDto> {
-  return invoke<SettingsStateDto>('dictionary_stage_add', { draft, paths });
+): Promise<StageAddResultDto> {
+  return invoke<StageAddResultDto>('dictionary_stage_add', { draft, paths });
 }
 
 export function dictionaryStageRemove(
