@@ -68,10 +68,11 @@
   import ShortcutsTab from './lib/tabs/ShortcutsTab.svelte';
   import SimpleSetupTab from './lib/tabs/SimpleSetupTab.svelte';
   import UpdateTab from './lib/tabs/UpdateTab.svelte';
+  import WordsTab from './lib/tabs/WordsTab.svelte';
 
   const MAX_LOG_CHARS = 120_000;
   /** Linux has no backend for these pages yet. */
-  const WINDOWS_ONLY: NavTabId[] = ['game-text', 'extensions'];
+  const WINDOWS_ONLY: NavTabId[] = ['game-text', 'extensions', 'frequent-words'];
   const shown = (id: NavTabId) => !platform.linux || !WINDOWS_ONLY.includes(id);
 
   /** WebKitGTK does not open links in the browser by itself. */
@@ -130,6 +131,7 @@
     | {
         mode: 'search';
         expression: string;
+        reading: string;
         deck: string;
         model: string;
         fields: [string, string][];
@@ -344,6 +346,7 @@
         pitch: detail.pitch_html ?? '',
         pitch_html: detail.pitch_html ?? '',
         frequency: detail.frequency ?? '',
+        audio: '[audio]',
       };
 
       const fields: [string, string][] =
@@ -363,6 +366,7 @@
       ankiEditorSession = {
         mode: 'search',
         expression: detail.expression,
+        reading: detail.reading ?? '',
         deck: ankiCfg?.deck ?? '',
         model: ankiCfg?.model ?? '',
         fields,
@@ -513,16 +517,27 @@
     }
   }
 
+  function refusedText(refused: string[]): string {
+    if (refused.length === 0) return '';
+    const names = refused.join(', ');
+    return `Not added: ${names}. Each file must be a readable Yomitan dictionary that is not already staged.`;
+  }
+
   async function handleAddDictionaries() {
     if (!state) return;
     try {
       const paths = await pickDictionaryArchives();
       if (!paths || paths.length === 0) return;
       busy = true;
-      const next = await dictionaryStageAdd(buildDraft(), paths);
-      applyState(next, true);
-      dirty = true;
-      setStatus(`Staged ${paths.length} dictionary archive(s). Click Apply/Save to build.`, false);
+      const result = await dictionaryStageAdd(buildDraft(), paths);
+      applyState(result.state, true);
+      const staged = paths.length - result.refused.length;
+      const parts = [refusedText(result.refused)];
+      if (staged > 0) {
+        dirty = true;
+        parts.push(`Staged ${staged} dictionary archive(s). Click Apply/Save to build.`);
+      }
+      setStatus(parts.filter(Boolean).join(' '), result.refused.length > 0);
     } catch (err) {
       setStatus(String(err), true);
     } finally {
@@ -545,7 +560,10 @@
         failure = `Could not download: ${result.failed.join(', ')}.`;
       }
       if (staged > 0) {
-        applyState(await dictionaryStageAdd(buildDraft(), result.paths), true);
+        const added = await dictionaryStageAdd(buildDraft(), result.paths);
+        applyState(added.state, true);
+        staged -= added.refused.length;
+        failure = `${failure} ${refusedText(added.refused)}`.trim();
       }
     } catch (err) {
       failure = String(err);
@@ -715,7 +733,7 @@
         ankiEditorSession = null;
         setStatus(`Submitted Anki card for "${session.expression}".`, false);
       } else {
-        const msg = await writeEditedAnkiCard(session.expression, fields);
+        const msg = await writeEditedAnkiCard(session.expression, session.reading, fields);
         ankiEditorSession = null;
         session.resolve(msg);
       }
@@ -979,6 +997,19 @@
                 ankiEnabled={state.cfg.anki.enabled}
                 initialSentence={pendingSentence}
                 onConsumedInitialSentence={() => (pendingSentence = null)}
+              />
+            {:else if activeTab === 'frequent-words'}
+              <WordsTab
+                cfg={state.cfg}
+                language={state.cfg.ocr.language}
+                themeName={state.cfg.popup.theme}
+                customCss={state.cfg.popup.theme === 'custom' ? popupAssets.css : ''}
+                customHtml={state.cfg.popup.theme === 'custom' ? popupAssets.html : ''}
+                customJs={state.cfg.popup.theme === 'custom' ? popupAssets.js : ''}
+                ankiEnabled={state.cfg.anki.enabled}
+                overriddenFields={activeProfile?.overridden_fields ?? []}
+                onResetOverride={(path) => handleProfileAction({ kind: 'reset_override', path })}
+                onDirty={markDirty}
               />
             {:else if activeTab === 'popup'}
               <PopupTab

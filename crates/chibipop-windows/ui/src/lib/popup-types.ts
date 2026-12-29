@@ -75,6 +75,7 @@ export interface PopupShowPayload {
   anki_enabled: boolean;
   anki_status: string;
   actions_enabled: boolean;
+  audio_url: string;
   selection: PopupSelectionDto | null;
   theme_name: string;
   font_name: string;
@@ -126,6 +127,7 @@ export type PopupActionKind =
   | 'anki_add'
   | 'anki_edit_add'
   | 'copy_term'
+  | 'play_audio'
   | 'sentence_search'
   | 'pick_screenshot'
   | 'snip_lookup'
@@ -141,6 +143,7 @@ export interface ChibipopPopupApi {
   addNote: () => Promise<void>;
   editAndAdd: () => Promise<void>;
   copyTerm: () => Promise<void>;
+  playAudio: () => Promise<void>;
   sentenceSearch: () => Promise<void>;
   pickScreenshot: () => Promise<void>;
   snipLookup: () => Promise<void>;

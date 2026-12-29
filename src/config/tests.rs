@@ -175,11 +175,16 @@ fn missing_and_malformed_files_have_distinct_results() {
     let path = tmp("missing");
     let _ = std::fs::remove_file(&path);
     let created = load_or_create(&path).unwrap();
+    let reader = Platform::current().new_install_reader();
+    assert_eq!(reader, created.resolve("default").unwrap().ocr.engine);
     assert_eq!(created, load_or_create(&path).unwrap());
-    // Only a new Windows installation selects the bundled engine.
+    // Only a new Windows installation selects Google Lens.
     let new = created.resolved(None).unwrap();
     if cfg!(windows) {
-        assert_eq!(EngineChoice::Plugin("weipomu-ocr".into()), resolve_engine(&new.ocr.engine, &new.plugins.enabled));
+        assert_eq!(EngineChoice::Lens, resolve_engine(&new.ocr.engine, &new.plugins.enabled));
+        // The bundled engine stays ready as the offline reader.
+        let offline = ProfileSettings::new_profile(&new.plugins).ocr.engine;
+        assert_eq!(EngineChoice::Plugin("weipomu-ocr".into()), resolve_engine(&offline, &new.plugins.enabled));
     } else {
         assert_eq!(EngineChoice::Builtin, resolve_engine(&new.ocr.engine, &new.plugins.enabled));
     }
@@ -189,7 +194,6 @@ fn missing_and_malformed_files_have_distinct_results() {
     assert_eq!("builtin", saved.resolved(None).unwrap().ocr.engine);
     assert!(saved.plugins.enabled.is_empty());
     assert_eq!("builtin", ProfileSettings::new_profile(&saved.plugins).ocr.engine);
-    assert_eq!(new.ocr.engine, ProfileSettings::new_profile(&new.plugins).ocr.engine);
     std::fs::write(&path, "this is not = = valid toml [[[").unwrap();
     let error = load_or_create(&path).unwrap_err();
     assert!(format!("{error:#}").contains(path.to_str().unwrap()));

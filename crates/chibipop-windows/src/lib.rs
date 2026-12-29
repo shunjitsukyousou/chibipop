@@ -48,7 +48,7 @@ pub mod ui;
 // above can address them as `crate::…`, as they did before the workspace split.
 #[cfg(windows)]
 use chibipop::{
-    anki, config, controller, dict, geom, image, lookup, paths, present, shot, worker,
+    anki, audio, config, controller, dict, geom, image, lookup, paths, present, shot, worker,
 };
 #[cfg(all(windows, test))]
 use chibipop::{library, settings};

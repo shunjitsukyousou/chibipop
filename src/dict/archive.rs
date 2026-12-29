@@ -66,7 +66,7 @@ pub(crate) fn read_roles(zip: &Path) -> (Roles, bool) {
         return (roles, false);
     }
     let names = archive_names(&archive);
-    if names.iter().any(|name| is_bank(name, "term_bank_")) {
+    if names.iter().any(|name| is_bank(name, "term_bank_") || is_bank(name, super::kanji::BANK)) {
         roles.insert(Role::Terms);
     }
     for bank in sorted_banks(&names, "term_meta_bank_") {
@@ -99,13 +99,16 @@ pub fn for_each_term(
 ) -> Result<()> {
     let mut banks = TermBanks::open(zip)?;
     for i in 0..banks.len() {
+        if banks.is_kanji(i) {
+            continue;
+        }
         let text = banks.read(i)?;
         for_each_row(&text, banks.name(i), &mut on_term)?;
     }
     Ok(())
 }
 
-/// One archive's term banks in order. Read one bank at a time.
+/// One archive's term banks and kanji banks in order. Read one bank at a time.
 ///
 /// The builder uses this type to send each bank to a thread pool. A bank is
 /// self-contained JSON and an independent work unit. The costly work occurs per
@@ -115,13 +118,28 @@ pub fn for_each_term(
 pub struct TermBanks {
     archive: ZipArchive<File>,
     names: Vec<String>,
+    /// The names of the kanji statistics.
+    pub stats: super::kanji::StatNames,
 }
 
 impl TermBanks {
     pub fn open(zip: &Path) -> Result<TermBanks> {
-        let archive = open_archive(zip)?;
-        let names = sorted_banks(&archive_names(&archive), "term_bank_");
-        Ok(TermBanks { archive, names })
+        let mut archive = open_archive(zip)?;
+        let all = archive_names(&archive);
+        let mut names = sorted_banks(&all, "term_bank_");
+        let kanji = sorted_banks(&all, super::kanji::BANK);
+        let mut stats = super::kanji::StatNames::new();
+        if !kanji.is_empty() {
+            for bank in sorted_banks(&all, "tag_bank_") {
+                let text = read_entry(&mut archive, &bank)?;
+                stream_rows(&text, &bank, &mut |row: Value| {
+                    stats.extend(super::kanji::stat_name(&row));
+                    Ok(true)
+                })?;
+            }
+        }
+        names.extend(kanji);
+        Ok(TermBanks { archive, names, stats })
     }
 
     pub fn len(&self) -> usize {
@@ -134,6 +152,10 @@ impl TermBanks {
 
     pub fn name(&self, i: usize) -> &str {
         &self.names[i]
+    }
+
+    pub fn is_kanji(&self, i: usize) -> bool {
+        is_bank(&self.names[i], super::kanji::BANK)
     }
 
     /// Read the text of bank `i`.
@@ -438,7 +460,7 @@ fn for_each_bank_row(
 /// can borrow a [`TermRow`] directly from `text`.
 /// When `on_row` returns `false`, stop the walk. Do not parse the rest of the bank
 /// or the array tail. Skip the extra-byte check in this case.
-fn stream_rows<'de, T, F>(text: &'de str, name: &str, on_row: &mut F) -> Result<bool>
+pub(super) fn stream_rows<'de, T, F>(text: &'de str, name: &str, on_row: &mut F) -> Result<bool>
 where
     T: serde::Deserialize<'de>,
     F: FnMut(T) -> Result<bool>,

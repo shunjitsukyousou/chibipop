@@ -5,6 +5,7 @@
 
 pub mod analysis;
 pub mod anki;
+pub mod audio;
 pub mod config;
 pub mod controller;
 pub mod dict;
@@ -26,4 +27,5 @@ pub mod text;
 pub mod tracker;
 pub mod ui;
 pub mod update;
+pub mod words;
 pub mod worker;

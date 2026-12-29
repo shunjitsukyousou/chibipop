@@ -25,6 +25,7 @@
 
 mod ipadic;
 mod model;
+pub mod roles;
 mod service;
 
 pub use service::Service;
@@ -380,6 +381,33 @@ mod tests {
         let mut analyzer = analyzer.lock().unwrap();
         let text = "ご飯を食べた。";
         let analysis = analyzer.analyze(text);
+
+        // Two OCR lines split the verb. Each part gets its own line.
+        let word = |text: &str, x, y, w| crate::text::layout::OcrWord {
+            text: text.into(),
+            rect: crate::geom::PhysRect { x, y, w, h: 20 },
+            candidates: None,
+        };
+        let lines = [
+            crate::text::layout::OcrLine { words: vec![word("ご飯を", 0, 0, 60), word("食", 60, 0, 20)] },
+            crate::text::layout::OcrLine { words: vec![word("べた。", 0, 40, 60)] },
+        ];
+        let (joined, glyphs) = roles::glyphs(&lines);
+        assert_eq!(text, joined);
+        let roles = roles::describe(&analysis);
+        let groups: Vec<_> = roles.iter().map(|role| role.group).collect();
+        assert_eq!(vec![roles::Group::Noun, roles::Group::Particle, roles::Group::Verb], groups);
+        assert!(roles[1].text.contains("case particle"), "{:?}", roles[1]);
+        assert!(roles[2].text.contains("← 食べる: verb"), "{:?}", roles[2]);
+        let marks = roles::marks(&roles, &glyphs);
+        let verb: Vec<_> = marks.iter().filter(|m| m.word == 2).map(|m| m.area).collect();
+        assert_eq!(
+            vec![
+                crate::geom::PhysRect { x: 60, y: 0, w: 20, h: 20 },
+                crate::geom::PhysRect { x: 0, y: 40, w: 40, h: 20 },
+            ],
+            verb
+        );
 
         let surfaces: Vec<&str> = analysis.morphemes.iter().map(|morpheme| morpheme.surface.as_str()).collect();
         assert_eq!(vec!["ご飯", "を", "食べ", "た", "。"], surfaces);

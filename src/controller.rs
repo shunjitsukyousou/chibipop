@@ -264,6 +264,8 @@ pub enum Command {
     AddNote { id: RequestId, expr: String, fields: HashMap<String, String>, session: ProfileSession },
     /// Write a lookup log line when configuration enables it.
     LogLookup { headword: String, match_len: usize },
+    /// Counts the word of a new root popup.
+    CountLookup(crate::words::Word),
     WarnLookupFailed(String),
     WarnScrollCaptured { seconds: u32 },
     /// Open a glossary citation in the desktop browser.
@@ -2462,6 +2464,16 @@ impl Controller {
                         .unwrap_or_default(),
                     match_len: card.match_len,
                 });
+            }
+        }
+        if session.config().popup.count_lookups {
+            if let Some(card) = &presentation.top {
+                let reading = card.reading.clone().unwrap_or_default();
+                out.push(Command::CountLookup(crate::words::Word {
+                    expression: card.written.clone().unwrap_or_else(|| reading.clone()),
+                    reading,
+                    sentence: presentation.sentence.clone().unwrap_or_default(),
+                }));
             }
         }
         let HoldRects { hold, hold_char } = hold_regions(anchor, matched, orientation);

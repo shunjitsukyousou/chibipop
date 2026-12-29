@@ -1184,6 +1184,7 @@ construction, not by convention.)*
 
 ### 1.15 OCR language
 
+Set **Text reader** to **Built-in (Windows OCR)**.
 The **Text language** dropdown appears on **Text recognition**.
 
 Switch **Text language**, press Apply, and confirm the **PID is unchanged** — that is the test of
@@ -1930,9 +1931,9 @@ directory. Do not create or hand-edit `chibipop.toml` first: the point is the
 true first-run path, before any config exists.
 
 1. `<folder>\chibipop.exe run` starts with no errors or plugin warnings. The
-   folder has no `chibipop.toml`, so this is a new installation and weipomu-ocr is
-   selected and enabled. The stderr startup line reads
-   `chibipop: OCR engine: weipomu-ocr`. Repeat with a saved `chibipop.toml` from an
+   folder has no `chibipop.toml`, so this is a new installation. Google Lens is
+   selected, and weipomu-ocr is enabled. The stderr startup line names Google Lens.
+   Select weipomu-ocr and restart: the line reads `chibipop: OCR engine: weipomu-ocr`. Repeat with a saved `chibipop.toml` from an
    older release: the startup line names the engine in that file. Repeat with
    `plugins/weipomu-ocr/model.bin` renamed: chibipop starts on Windows OCR and the log
    gives the reason.
@@ -2487,6 +2488,80 @@ Use one 32-bit game and one 64-bit game.
 14. Look up a word on a web page in Chrome, Edge, and Firefox. The log shows no OCR. Look up a word in
     a picture. OCR reads it. Turn off **Read web pages without OCR**. OCR reads the page.
 15. Quit NihongoTracker. The page says that it is not running. Start it. The count arrives.
+
+---
+
+### 1.50 Term audio - added 2026-12-23, not run
+
+Use an audio server with a recording of 食べる.
+
+1. Leave **Audio address** empty. The popup shows no **Play** button.
+2. Set the address and click Apply. Look up 食べる and click **Play**. The recording plays, and the
+   focus stays in the other program. The server log shows no request on hover.
+3. Close the popup during the recording. The sound stops.
+4. Play a word without a recording. The button shows **No audio**. Stop the server and play again. The
+   button shows **Audio failed**.
+5. Map a field to `audio` and add 食べる. The card in Anki plays the recording.
+6. Add with **Edit & Add**. The editor shows `[audio]`, and the card plays the recording. Add another
+   word and delete `[audio]`. That card has no audio.
+7. Stop the server. Add a word. The card arrives without audio.
+8. Turn on **Update cards already in this deck** and add 食べる again. The card keeps its audio.
+9. Add with a screenshot. The card has the picture and the audio.
+
+---
+
+### 1.51 Redirected entries - added 2026-12-23, not run
+
+1. Enable Jitendex. Look up 愚圖愚圖. The popup shows the definition of 愚図愚図, not only a link.
+2. The row above the definitions shows `redirected from 愚圖愚圖`.
+3. Look up the same word in **Dictionary Search**. It shows the same definition.
+
+---
+
+### 1.52 Frequent words - added 2026-12-23, not run
+
+1. With the setting off, look up a word. `lookups.sqlite` does not appear beside the dictionary database.
+2. Turn on **Count the words that I look up** and click Apply. Keep a popup open for two seconds. Move
+   quickly over other words. The list for **1 day** shows only the first word.
+3. Look up the word again on the same day. The number of days does not change.
+4. Click the word. Its card opens, and **Add** sends the saved sentence. Click Refresh. The word is gone.
+5. Stop Anki and click Refresh. A message says that words in Anki are not hidden.
+6. **Remove** deletes one word. **Clear all** asks one time and then deletes every word.
+
+---
+
+### 1.53 Kanji dictionary - added 2026-12-23, not run
+
+1. Import a Yomitan archive with a `kanji_bank_1.json` member, such as KANJIDIC.
+2. Hover 食べる. No kanji entry appears.
+3. Click 食 in the headword. The first Card shows the readings, meanings, and stroke count. Words follow.
+4. Disable that dictionary. The click shows only words.
+
+---
+
+### 1.55 Default text reader and refused archives - added 2026-12-24, not run
+
+1. Start without `chibipop.toml`. **Text reader** shows **Google Lens**, and **Text language** is hidden
+   in **Quick Setup** and **Text recognition**.
+2. Select **Built-in (Windows OCR)**. **Text language** appears with the same value.
+3. Delete the `engine` line from `chibipop.toml` and start again. The reader is **Built-in (Windows OCR)**.
+4. Add a `.zip` that is not a dictionary. An error names the file, and nothing is staged.
+5. Add that file together with a dictionary. The error names the file, and the dictionary is staged.
+6. Set a 1920x1080 display to 150% scale and open Settings. The whole window is above the taskbar, and
+   **Apply** is visible. Select two dictionaries in one dialog and click **Apply**. Both are installed.
+
+---
+
+### 1.54 Sentence analysis - added 2026-12-23, not run
+
+1. Bind **Analyze a sentence on screen**. Press it and select one horizontal sentence. Colored lines
+   appear below the words.
+2. Point at a conjugated verb. The tooltip shows its dictionary form and each part.
+3. Click a line. The program below receives the click.
+4. Press Escape. The lines disappear. Repeat, and close them with the shortcut.
+5. Repeat with vertical text, and on a display with 150% scale. The lines match the words.
+6. Take a screenshot while the lines are visible. The screenshot does not contain them.
+7. Switch to Chinese and press the shortcut. A message says that only Japanese works.
 
 ---
 

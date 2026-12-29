@@ -413,6 +413,12 @@ fn canonical_mapped_fields(
         let Some(name) = canonical_field_name(model_fields, &mapping.anki_field) else {
             continue;
         };
+        // An update without a recording keeps the old audio.
+        if crate::audio::is_audio_source(&mapping.source)
+            && !fields.contains_key(crate::audio::SOURCE)
+        {
+            continue;
+        }
         let value = resolve_field_value(&mapping.source, fields).unwrap_or_default();
         out.insert(name, serde_json::json!(value));
     }
@@ -430,13 +436,14 @@ fn build_update_note_fields_body(
     })
 }
 
-fn store_media_file(url: &str, picture: &NotePicture) -> Result<String> {
+/// Stores one file in Anki and returns the name that Anki gave it.
+pub(crate) fn store_media(url: &str, filename: &str, data_base64: &str) -> Result<String> {
     let body = serde_json::json!({
         "action": "storeMediaFile",
         "version": VERSION,
         "params": {
-            "filename": picture.filename,
-            "data": picture.data_base64,
+            "filename": filename,
+            "data": data_base64,
             "deleteExisting": false,
         },
     });
@@ -651,7 +658,7 @@ pub fn write_mapped_note(
                     .filter_map(|f| canonical_field_name(&model_fields, f))
                     .collect();
                 if !media_fields.is_empty() {
-                    let filename = store_media_file(url, picture)?;
+                    let filename = store_media(url, &picture.filename, &picture.data_base64)?;
                     let image = serde_json::json!(format!(
                         "<img src=\"{}\">",
                         escape_html(&filename)
@@ -745,7 +752,7 @@ pub fn write_note(
                     .filter_map(|mapping| canonical_field_name(&model_fields, &mapping.anki_field))
                     .collect();
                 if !media_fields.is_empty() {
-                    let filename = store_media_file(url, picture)?;
+                    let filename = store_media(url, &picture.filename, &picture.data_base64)?;
                     let image = serde_json::json!(format!(
                         "<img src=\"{}\">",
                         escape_html(&filename)

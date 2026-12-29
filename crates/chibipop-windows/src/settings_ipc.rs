@@ -152,6 +152,9 @@ pub struct PopupShowPayload {
     pub anki_enabled: bool,
     pub anki_status: String,
     pub actions_enabled: bool,
+    /// Empty when audio is off.
+    #[serde(default)]
+    pub audio_url: String,
     pub selection: Option<PopupSelectionDto>,
     pub theme_name: String,
     pub font_name: String,
@@ -633,6 +636,7 @@ pub fn build_popup_show_payload(
         anki_enabled: anki.enabled,
         anki_status: anki_status_label(anki, expr),
         actions_enabled: cfg.actions.enabled,
+        audio_url: cfg.popup.audio_url.trim().to_string(),
         selection: build_popup_selection_dto(presentation, selections, roles),
         theme_name: cfg.popup.theme.clone(),
         font_name: theme.font_name.clone(),

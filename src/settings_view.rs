@@ -33,6 +33,7 @@ const FIELD_SOURCES: &[&str] = &[
     "frequency",
     "sentence",
     "screenshot",
+    "audio",
 ];
 
 /// Shared runtime status from the daemon.
@@ -563,6 +564,25 @@ pub struct RecommendedProgressEvent {
 pub struct RecommendedResultDto {
     pub paths: Vec<String>,
     pub failed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct StageAddResultDto {
+    pub state: SettingsStateDto,
+    /// File names of the archives that the form refused.
+    pub refused: Vec<String>,
+}
+
+/// Stages each archive and returns the refused file names.
+pub fn stage_archives(form: &mut SettingsForm, paths: &[String]) -> Vec<String> {
+    let mut refused = Vec::new();
+    for path in paths {
+        let source = Path::new(path);
+        if form.stage_add(source).is_none() {
+            refused.push(source.file_name().map_or(path.clone(), |n| n.to_string_lossy().into_owned()));
+        }
+    }
+    refused
 }
 
 #[derive(Debug, Clone, Serialize)]

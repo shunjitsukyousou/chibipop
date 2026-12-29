@@ -504,6 +504,9 @@ To restore an inherited field:
 3. On Linux, select **Reset** for the field under **Profiles > Profile fields**.
 4. Select **Apply** or **Apply & Restart** to save the change.
 
+A new config file on Windows sets `ocr.engine` to `google-lens`.
+A file without `ocr.engine` uses `builtin`.
+
 Dictionary role lists have ordered `enabled` and `disabled` arrays.
 An explicit empty list means no Dictionary for that role.
 It does not inherit the parent list or enable every installed Dictionary.
@@ -524,12 +527,13 @@ optional `profile`, and `enabled` state.
 The stable ID is the command target on Linux.
 
 Supported actions are `lookup`, `selected-text`, `search`,
-`sentence-search`, `ocr-clipboard`, `anki-add`, `static-region`, `switch-language`, and `hook-game`.
+`sentence-search`, `ocr-clipboard`, `anki-add`, `static-region`, `switch-language`, `hook-game`, and `analyze-sentence`.
 `switch-language` works on Windows only and changes the default profile.
 `hook-game` works on Windows only and hooks the focused game.
+`analyze-sentence` works on Windows only and marks the words of a selected region.
 Only `lookup` accepts `hold-key` or `toggle`.
 Other actions use `press`.
-Profile overrides are valid for the first five actions.
+Profile overrides are valid for the first five actions and `analyze-sentence`.
 `anki-add` and `static-region` use the displayed profile. A dismissed popup does not own
 `static-region`.
 
@@ -838,9 +842,41 @@ The five default `[[anki.field_map]]` blocks are `Expression`/`expression`,
 `ExpressionReading`/`reading`, `Glossary`/`glossary`, `Frequency`/`frequency`
 and `FreqSort`/`frequency`. Additional field values include `main_definition`,
 `main_definition_html`, `pitch_html` (with kana-only fallback), `pitch_positions`,
-and `pitch_categories`. Glossary fields use `<br>` newlines. Windows supports
+`pitch_categories`, and `audio`. Glossary fields use `<br>` newlines. Windows supports
 dynamic templates such as `{expression}[{reading}]` with live preview and
 `anki.edit_before_add` to open the Tauri Anki Card Editor modal before sending.
+
+### `popup.count_lookups`
+
+Windows only. The default is `false`. When it is on, chibipop counts the days on which a
+root popup defined each word. The popup must stay open for one second. The file
+`lookups.sqlite`, beside the dictionary database, holds the word, the reading, the last
+sentence, the number of days, and the last day. An update and a dictionary rebuild keep
+this file.
+
+### `popup.audio_url`
+
+The address of term recordings. The default is empty, which turns audio off. Each
+profile has its own value.
+
+chibipop replaces `{term}` and `{reading}` with percent-encoded text. A word without a
+reading sends the word in both places. The address must start with `http://` or `https://`.
+
+The server can return a recording, or JSON of the Yomitan type `audioSourceList`.
+chibipop tries at most three addresses of a list. It accepts MP3, Ogg, FLAC, WAV, M4A,
+AAC, and WebM, and checks the first bytes of the file. Each request stops after four
+seconds, and a file can have at most 8 MB.
+
+The `audio` field value becomes `[sound:...]`. chibipop stores the file in Anki before it
+writes the card. A failure never stops the card. An update without a recording does not
+change a field that uses `audio`. If Anki then refuses the card, the stored file can
+remain unused.
+
+Windows shows this setting on the **Popup** tab. Linux reads it for cards only, and its
+settings window does not show it.
+
+Custom popup templates can use `data-chibipop-action="play_audio"` or
+`window.chibipop.playAudio()`.
 
 ### `anki.overwrite_duplicates`
 

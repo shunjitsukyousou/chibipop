@@ -164,7 +164,7 @@
                   onchange={(e) =>
                     updateBind(i, { action: (e.currentTarget as HTMLSelectElement).value as BindAction })}
                 >
-                  {#each BIND_ACTIONS.filter((a) => !platform.linux || a.value !== 'hook-game') as act}
+                  {#each BIND_ACTIONS.filter((a) => !platform.linux || !['hook-game', 'analyze-sentence'].includes(a.value)) as act}
                     <option value={act.value}>{act.label}</option>
                   {/each}
                 </select>

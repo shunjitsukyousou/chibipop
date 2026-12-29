@@ -176,7 +176,9 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
    `crates/chibipop-linux/src/ocr/`. The setting `test = false` hides this test
    from `--all-targets`. Therefore, the gate passes on a broken target.
    (`#ocr-engine`)
-6. Never send screen pixels to a network engine that the user did not select.
+6. Never send screen pixels to a network engine that the user did not select. The one
+   exception is Google Lens, the default reader of a new Windows config file. Never change
+   the reader of an existing config file, also when the file does not name one.
    Never add a code path that downloads a model on the first run. Models are
    committed, pinned by hash, and verified two times. (`#ocr-engine`)
 7. Never change the format of release asset names. The update checker in every
@@ -212,6 +214,8 @@ reviewer reads the diff, the tests, and the gate output, not an agent's prose.
 19. Never edit, rebuild, or reuse a file in `plugins/weipomu-ocr/`, and never ship the folder
     without its `LICENSE.md`. It is not under the GPL. Its author supplies the whole folder.
     (`#ocr-engine`)
+20. Never request a term recording on hover. Only a play or an add can send a word to
+    `popup.audio_url`. (`#settings-and-config`)
 
 Never commit a secret. Never edit a vendored or generated directory by hand.
 You must change the generator instead.

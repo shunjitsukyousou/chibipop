@@ -46,7 +46,7 @@ mod chrome;
 mod flow;
 mod gloss;
 mod image;
-mod link;
+pub(crate) mod link;
 mod marker;
 mod measure;
 mod pass;

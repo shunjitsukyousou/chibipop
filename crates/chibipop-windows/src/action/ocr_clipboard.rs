@@ -21,6 +21,26 @@ fn wait_lines(
     }
 }
 
+/// Reads the text of a region that the user selects.
+/// The lines use the upscaled coordinates of the capture.
+pub(super) fn read_region(
+    ctx: &mut ActionContext,
+) -> Result<Option<(crate::geom::PhysRect, Vec<crate::text::layout::OcrLine>)>> {
+    let cancellation = crate::input::hooks::EscapeCancellation::new();
+    let Some(region) = ctx.selection.run() else { return Ok(None) };
+    let cap = capture::capture_upscaled_by(region, crate::text::UPSCALE)?;
+    if cancellation.cancelled() { return Ok(None); }
+    let (result_tx, result_rx) = mpsc::channel();
+    ctx.ocr_jobs.send(OcrRequest {
+        bgra_buf: cap.buf,
+        width: cap.w,
+        height: cap.h,
+        session: ctx.session.clone(),
+        result_tx,
+    })?;
+    Ok(wait_lines(result_rx, || cancellation.cancelled())?.map(|lines| (region, lines)))
+}
+
 /// Capture OCR text from a selected region for the clipboard.
 pub struct OcrClipboardAction;
 
@@ -34,22 +54,7 @@ impl Action for OcrClipboardAction {
     }
 
     fn execute(&mut self, ctx: &mut ActionContext) -> Result<ActionOutcome> {
-        let cancellation = crate::input::hooks::EscapeCancellation::new();
-        let region = match ctx.selection.run() {
-            Some(region) => region,
-            None => return Ok(ActionOutcome::Cancelled),
-        };
-        let cap = capture::capture_upscaled_by(region, crate::text::UPSCALE)?;
-        if cancellation.cancelled() { return Ok(ActionOutcome::Cancelled); }
-        let (result_tx, result_rx) = mpsc::channel();
-        ctx.ocr_jobs.send(OcrRequest {
-            bgra_buf: cap.buf,
-            width: cap.w,
-            height: cap.h,
-            session: ctx.session.clone(),
-            result_tx,
-        })?;
-        let Some(lines) = wait_lines(result_rx, || cancellation.cancelled())? else {
+        let Some((_, lines)) = read_region(ctx)? else {
             return Ok(ActionOutcome::Cancelled);
         };
         // Core owns the line-join rule in `chibipop::text::layout`.

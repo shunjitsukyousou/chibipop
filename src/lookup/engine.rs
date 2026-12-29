@@ -2,12 +2,14 @@
 
 use crate::lookup::deconj::{Deconjugator, Form};
 use crate::lookup::model::{Dictionary, Entry, Hit, TermRow};
+use crate::ui::layout::link::param;
 use anyhow::Result;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 
 pub const MAX_LOOKUP_CHARS: usize = 25;
 pub const MAX_RESULTS: usize = 10;
+const MAX_REDIRECTS: usize = 4;
 const MAX_OCR_EDITS: usize = 2;
 const MAX_OCR_BEAM: usize = 8;
 const DEFAULT_FREQ: f64 = 999_999.0;
@@ -202,7 +204,8 @@ fn insert_candidate(best: &mut HashMap<GroupKey, Candidate>, candidate: Candidat
 /// case had eleven rows. A key based on `dict_id` made ten rows unreachable
 /// from the panel, regardless of renderer behavior. The rows share the ten
 /// `MAX_RESULTS` slots in the sort order below. The engine applies the cap
-/// before it calls `entries`. Therefore, one hover parses at most ten glossaries
+/// before it calls `entries`. Therefore, one hover parses at most ten glossaries,
+/// plus the targets of its redirects
 /// (docs/research/hover-parse-cost.md).
 ///
 /// Use `entry_id`, not `dict_id`. `entry.dict_id` identifies the Dictionary, so
@@ -453,7 +456,7 @@ impl LookupEngine {
             .map(|e| (e.entry_id, e))
             .collect();
 
-        Ok(ranked
+        let hits = ranked
             .into_iter()
             .filter_map(|c| {
                 let entry = entries.get(&c.row.entry_id)?.clone();
@@ -467,8 +470,105 @@ impl LookupEngine {
                     entry,
                 })
             })
-            .collect())
+            .collect();
+        follow_redirects(dict, hits)
     }
+}
+
+/// Returns the kanji Entries when the text is one kanji.
+pub fn kanji_hits(dict: &dyn Dictionary, text: &str) -> Result<Vec<Hit>> {
+    let mut chars = text.trim().chars();
+    let kanji = match (chars.next(), chars.next()) {
+        (Some(c), None) if crate::present::is_kanji(c) => c.to_string(),
+        _ => return Ok(Vec::new()),
+    };
+    let rows = dict.terms_for(&crate::dict::kanji::key(&kanji))?;
+    let ids: Vec<i64> = rows.iter().map(|row| row.entry_id).collect();
+    Ok(dict.entries(&ids)?.into_iter().map(|entry| Hit {
+        written: Some(kanji.clone()),
+        reading: None,
+        match_len: 1,
+        freq: None,
+        score: 0.0,
+        process: Vec::new(),
+        entry,
+    }).collect())
+}
+
+/// Replaces each redirect with the Entries that it names.
+/// A redirect without a target stays as it is.
+fn follow_redirects<D: Dictionary + ?Sized>(dict: &D, hits: Vec<Hit>) -> Result<Vec<Hit>> {
+    let mut out: Vec<Hit> = Vec::with_capacity(hits.len());
+    for hit in hits {
+        for hit in redirect_targets(dict, &hit)?.unwrap_or_else(|| vec![hit]) {
+            let known = out.iter().any(|h| {
+                h.entry.entry_id == hit.entry.entry_id
+                    && h.written == hit.written
+                    && h.reading == hit.reading
+            });
+            if !known && out.len() < MAX_RESULTS {
+                out.push(hit);
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// Follows one redirect inside its own Dictionary.
+fn redirect_targets<D: Dictionary + ?Sized>(dict: &D, hit: &Hit) -> Result<Option<Vec<Hit>>> {
+    let mut seen = HashSet::from([hit.entry.entry_id]);
+    let mut gloss = hit.entry.gloss.clone();
+    for _ in 0..MAX_REDIRECTS {
+        let Some(href) = gloss.redirect() else { return Ok(None) };
+        let Some(query) = param(href, "query") else { return Ok(None) };
+        let reading = param(href, "primary_reading");
+        // The target headword must equal the query.
+        let mut rows: Vec<TermRow> = dict
+            .terms_for(&query)?
+            .into_iter()
+            .filter(|row| row.dict_id == hit.entry.dict_id)
+            .filter(|row| {
+                let headword = row.written.as_ref().or(row.reading.as_ref());
+                headword.unwrap_or(&row.surface) == &query
+            })
+            .collect();
+        if rows.iter().any(|row| row.reading == reading) {
+            rows.retain(|row| row.reading == reading);
+        }
+        let mut ids = HashSet::new();
+        rows.retain(|row| ids.insert(row.entry_id));
+        if rows.is_empty() || rows.iter().any(|row| !seen.insert(row.entry_id)) {
+            return Ok(None);
+        }
+        let ids: Vec<i64> = rows.iter().map(|row| row.entry_id).collect();
+        let (next, entries): (Vec<Entry>, Vec<Entry>) =
+            dict.entries(&ids)?.into_iter().partition(|entry| entry.gloss.redirect().is_some());
+        if entries.is_empty() {
+            let Some(next) = next.into_iter().next() else { return Ok(None) };
+            gloss = next.gloss;
+            continue;
+        }
+        let from = hit.written.as_ref().or(hit.reading.as_ref());
+        let mut process = hit.process.clone();
+        process.extend(from.map(|from| format!("redirected from {from}")));
+        let targets: Vec<Hit> = rows
+            .into_iter()
+            .filter_map(|row| {
+                let entry = entries.iter().find(|entry| entry.entry_id == row.entry_id)?;
+                Some(Hit {
+                    written: row.written,
+                    reading: row.reading,
+                    freq: row.freq,
+                    match_len: hit.match_len,
+                    score: hit.score,
+                    process: process.clone(),
+                    entry: entry.clone(),
+                })
+            })
+            .collect();
+        return Ok((!targets.is_empty()).then_some(targets));
+    }
+    Ok(None)
 }
 
 struct BeamPath {
@@ -622,6 +722,33 @@ mod tests {
         let hits = engine().run(&taberu_dict(), "食べる").unwrap();
         assert_eq!(1, hits.len());
         assert_eq!(vec!["to eat".to_string()], hits[0].entry.glosses());
+    }
+
+    #[test]
+    fn a_redirect_shows_its_target_and_a_loop_keeps_the_link() {
+        let link = |query: &str, more: &str| {
+            format!(r#"[{{"type":"structured-content","content":{{"tag":"div","data":{{"content":"redirect-glossary"}},"content":["⟶",{{"tag":"a","href":"?query={query}&wildcards=off{more}","content":"x"}}]}}}},["x",["redirected from y"]]]"#)
+        };
+        let mut d = FakeDictionary::new();
+        d.add_term("愚圖", None, Some("愚圖"), "", None, 1, 1);
+        d.add_entry(1, 1, &link("愚図", "&primary_reading=%E3%81%90%E3%81%9A"));
+        d.add_term("愚図", Some("愚図"), Some("おろかず"), "n", Some(1), 2, 1);
+        d.add_entry(2, 1, &glossary("other reading", "n"));
+        d.add_term("愚図", Some("愚図"), Some("ぐず"), "n", Some(2), 3, 1);
+        d.add_entry(3, 1, &glossary("dullard", "n"));
+        d.add_term("あ", None, Some("あ"), "", None, 4, 1);
+        d.add_entry(4, 1, &link("い", ""));
+        d.add_term("い", None, Some("い"), "", None, 5, 1);
+        d.add_entry(5, 1, &link("あ", ""));
+
+        let hits = engine().run(&d, "愚圖").unwrap();
+        assert_eq!(1, hits.len());
+        assert_eq!(Some("愚図"), hits[0].written.as_deref());
+        assert_eq!(vec!["dullard".to_string()], hits[0].entry.glosses());
+        assert_eq!(vec!["redirected from 愚圖".to_string()], hits[0].process);
+
+        let hits = engine().run(&d, "あ").unwrap();
+        assert_eq!(vec![4], hits.iter().map(|h| h.entry.entry_id).collect::<Vec<_>>());
     }
 
     #[test]

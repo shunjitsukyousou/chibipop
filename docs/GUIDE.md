@@ -27,9 +27,10 @@ Anki export, themes, and OCR plugins.
 - **A computer with Windows 10 or 11**, or **Linux with a Wayland
   desktop**. See [Linux](#10-linux) if you are not sure what that means.
 - **On Windows: nothing to install for OCR.** A new installation reads the
-  screen with weipomu-ocr, which comes with chibipop. It needs a CPU with AVX2
-  and FMA. Most PCs since 2015 have them. On an older CPU, chibipop uses Windows
-  OCR. Install Japanese for it through Windows Settings > Time & language.
+  screen with Google Lens, which needs an internet connection. For offline use,
+  choose weipomu-ocr, which comes with chibipop. It needs a CPU with AVX2 and
+  FMA. Most PCs since 2015 have them. On an older CPU, use Windows OCR.
+  Install Japanese for it through Windows Settings > Time & language.
 - **At least one definition dictionary.** chibipop does not include one.
   The next section explains how to get one.
 
@@ -118,6 +119,8 @@ To use your own files instead:
 2. Select the dictionary `.zip` files from your download folder.
 3. Click **Apply**.
 
+If chibipop cannot use a file, Settings shows its name and does not add it.
+
 On a new install, chibipop opens settings because no dictionary database
 exists. The first build can take a few minutes. chibipop starts lookup live
 after the build completes without a restart.
@@ -160,6 +163,12 @@ while a Configured Bind has the action **Screen lookup** and is enabled.
 Clear **On** on that Bind, or change its action, to use **Follow
 pointer** again. The checkbox stays clear until you tick it.
 
+Some dictionary entries only point to another entry. chibipop then shows that
+entry directly.
+
+Click a kanji in the headword to look it up. If you installed a Yomitan kanji
+dictionary, its readings and meanings come first, and words follow.
+
 If no popup appears, see [Getting help](#11-getting-help).
 
 ---
@@ -172,7 +181,7 @@ This table shows the differences that matter before you start.
 | | Windows | Linux |
 |---|---|---|
 | **Lookup modes** | **Follow pointer**, **While held**, **Turn on / off**, and **Once per press**. chibipop reads the lookup key itself. | The same four modes, but your desktop must send the lookup key to chibipop. |
-| **Default OCR engine** | **weipomu-ocr**, bundled with chibipop | **meikiocr**, bundled with chibipop |
+| **Default OCR engine** | **Google Lens**, online | **meikiocr**, bundled with chibipop |
 | **OCR languages** | languages supported by the selected engine. Windows OCR needs an installed OCR language pack. | Japanese |
 | **Other OCR engines** | yes, through plugins | not currently |
 | **Dictionary changes** | **Apply** edits the database in place | **Rebuild** reads every archive again |
@@ -271,8 +280,10 @@ The fixed socket verbs remain supported. See the
   in **Follow pointer** mode only. Windows shows it on the
   **Text recognition** tab. Linux shows it on the **Shortcuts** tab.
 - **Text language** (**Text recognition** tab) — **Windows OCR only.**
-  This setting selects an installed OCR language. A plugin uses its own
-  language and disables this control. Linux uses Japanese OCR.
+  This setting selects an installed OCR language. Google Lens finds the
+  language itself, so Settings hides this control. To change between Japanese
+  and Chinese lookup, [switch the language](#switch-between-japanese-and-chinese).
+  Linux uses Japanese OCR.
 - **Popup settings** (**Popup** tab) — **Max width** defaults to `35%`.
   **Hover over popup text to open sub-popups** (`popup.sub_popups`) defaults to
   off. **Show other matching entries in side panel** (`popup.side_panel`)
@@ -424,6 +435,43 @@ On Windows, Sentence search shows a plain clickable sentence with no
 auto-tokenization or furigana. Clicking a word highlights it and shows
 dictionary candidates below.
 
+#### Frequent words
+
+Windows only. chibipop can count the words that you look up and show the ones
+that keep coming back.
+
+1. Open **Frequent Words** in the **Search** group.
+2. Turn on **Count the words that I look up** and click **Apply**.
+3. Select the number of days. Click a word to open its card and add it to Anki.
+
+A word counts one time each day, after its popup stays open for one second. The
+list hides words that already have a card. chibipop saves each word and its last
+sentence in `lookups.sqlite` on your computer, and sends them nowhere. This is
+off by default. **Remove** deletes one word, and **Clear all** deletes every
+word. Turning the setting off keeps the saved words.
+
+#### Analyze a sentence on screen
+
+Windows and Japanese text only.
+
+1. Add a shortcut with the action **Analyze a sentence on screen** on the
+   **Shortcuts** tab.
+2. Press it and select the text.
+3. Point at a word to see its dictionary form, its function, and its parts.
+
+| Line color | Word |
+|---|---|
+| blue | noun, name, or pronoun |
+| red | verb |
+| green | adjective |
+| purple | adverb |
+| orange | particle |
+| pink | auxiliary |
+| gray | other |
+
+The lines stay at the same place when the text moves. Press **Escape** or the
+shortcut again to remove them.
+
 #### Copy screen text
 
 **Copy text from the screen** reads text from a region that you select and
@@ -551,6 +599,7 @@ this mapping.
 | `pitch_categories` | pitch accent category labels |
 | `sentence` | the sentence that contains the word |
 | `screenshot` | a screenshot of what you read |
+| `audio` | a recording of the word. See [Hear a word](#hear-a-word) |
 
 On Windows, you can also combine fields with dynamic templates such as
 `{expression}[{reading}]` and check the result in the live sample card preview.
@@ -572,6 +621,30 @@ A heading and a line separate the definitions of different dictionaries.
 **Use the first dictionary only** sends the definitions of the top
 dictionary only. This setting keeps cards short when several dictionaries
 match the same word.
+
+### Hear a word
+
+chibipop can play a recording of a word and add it to a card. It includes no
+recordings. You give it the address of an audio server, such as a local audio
+server for Yomitan.
+
+1. Set **Audio address** on the **Popup** tab. Use `{term}` for the word and
+   `{reading}` for its reading. For example:
+   `http://localhost:5050/?term={term}&reading={reading}`.
+2. Click **Apply**. The popup shows a **Play** button.
+3. To add the recording to cards, map an Anki field to `audio`.
+
+The server receives each word that you play. It also receives each word that you
+add when a field uses `audio`. chibipop sends nothing on hover. An empty address
+turns audio off.
+
+When the server has no recording, the button shows **No audio**, and chibipop
+adds the card without audio. An update keeps the audio that the card already has.
+In the card editor, `[audio]` marks the place of the recording. Delete it to
+leave the recording out.
+
+On Linux, only cards can use audio. Set `popup.audio_url` in the
+[configuration file](REFERENCE.md#popupaudio_url).
 
 ### Update cards already in this deck
 
@@ -768,11 +841,11 @@ style.
 
 ## 9. Changing the OCR engine
 
-**Windows only.** A new installation reads the screen with weipomu-ocr, an
-engine that comes with chibipop. An update keeps the engine that you already
-use. You can choose Windows OCR, the engine that is built into Windows, or a
-different engine. The settings window calls the engine the **Text reader**, and
-it calls an added engine an extension.
+**Windows only.** A new installation reads the screen with Google Lens. An
+update keeps the engine that you already use. You can choose weipomu-ocr, which
+comes with chibipop, Windows OCR, which is built into Windows, or a different
+engine. The settings window calls the engine the **Text reader**, and it calls
+an added engine an extension.
 
 On Linux, there is nothing to change. The Linux build always uses
 **meikiocr**, which comes with it. See [`docs/LINUX.md`](LINUX.md).
@@ -785,7 +858,11 @@ chibipop handles dictionary lookup, the popup, and the highlight.
 ### Use Google Lens
 
 Google Lens is the most accurate reader. It reads Japanese and Chinese, and
-it needs an internet connection.
+it needs an internet connection. It is the default on a new install.
+
+To read offline, set **Text reader** to **weipomu-ocr** or
+**Built-in (Windows OCR)**.
+To select Google Lens again:
 
 1. Open **Text recognition** or **Quick Setup**.
 2. Set **Text reader** to **Google Lens**.
@@ -800,7 +877,8 @@ waits 60 seconds. meikiocr stays available as the offline reader.
 
 weipomu-ocr is an OCR engine for Japanese visual novels. The Windows download
 includes it in `plugins/weipomu-ocr/`. It needs no Python and no download.
-A new installation uses it. After an update from an older version, turn it on:
+It is the offline reader. A new installation enables it, so start at step 2.
+After an update from an older version, start at step 1:
 
 1. On the **Extensions** tab, tick **Enable** beside **weipomu-ocr**.
 2. On the **Text recognition** tab, choose **weipomu-ocr** under

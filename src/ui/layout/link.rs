@@ -25,7 +25,7 @@ use super::style::hex_pair;
 pub(super) fn link_action(href: &str) -> Option<HitAction> {
     let clean: String =
         href.chars().filter(|c| !c.is_whitespace() && !c.is_control()).collect();
-    if let Some(query) = query_param(&clean) {
+    if let Some(query) = param(&clean, "query") {
         return (!query.is_empty()).then_some(HitAction::DrillDown(query));
     }
     let followable = match clean.find([':', '/', '?', '#']) {
@@ -39,12 +39,12 @@ pub(super) fn link_action(href: &str) -> Option<HitAction> {
     followable.then_some(HitAction::OpenUrl(clean))
 }
 
-/// Returns the percent-decoded `query` parameter of a cross-reference.
-pub(super) fn query_param(url: &str) -> Option<String> {
+/// Returns the percent-decoded value of one parameter of a cross-reference.
+pub(crate) fn param(url: &str, name: &str) -> Option<String> {
     let query = url.split_once('?')?.1;
     let raw = query
         .split(['&', '#'])
-        .find_map(|pair| pair.strip_prefix("query="))?;
+        .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))?;
     Some(percent_decode(raw))
 }
 

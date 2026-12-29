@@ -473,13 +473,11 @@ fn dictionary_stage_add(
     state: State<'_, AppState>,
     draft: DraftUpdateDto,
     paths: Vec<String>,
-) -> Reply<SettingsStateDto> {
+) -> Reply<view::StageAddResultDto> {
     let mut inner = state.lock()?;
     view::sync_draft(&mut inner.form, draft);
-    for path in paths {
-        inner.form.stage_add(Path::new(&path));
-    }
-    Ok(state.dto(&inner))
+    let refused = view::stage_archives(&mut inner.form, &paths);
+    Ok(view::StageAddResultDto { state: state.dto(&inner), refused })
 }
 
 #[tauri::command(async, rename_all = "snake_case")]

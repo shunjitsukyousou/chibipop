@@ -135,6 +135,10 @@ The core module that uses Vibrato and the IPADIC model to return Morphemes and W
 for glossary selection.
 _Avoid_: tokenizer, segmentation
 
+**Sentence analysis**:
+Colored lines below the words of a selected screen region, with a description of each Word group.
+_Avoid_: outline overlay
+
 **Morpheme**:
 A fine token from Japanese analysis. It stores a text range, surface, lemma, reading,
 inflection, part of speech, and labels.

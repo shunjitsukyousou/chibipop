@@ -281,6 +281,12 @@ pub struct PopupConfig {
     /// Shows definitions beside collapsed rows.
     #[serde(default)]
     pub side_panel_definitions: bool,
+    /// The address of term recordings. An empty value turns audio off.
+    #[serde(default)]
+    pub audio_url: String,
+    /// Counts the words that popups show. Windows only.
+    #[serde(default)]
+    pub count_lookups: bool,
 }
 
 impl Default for PopupConfig {
@@ -309,6 +315,8 @@ impl Default for PopupConfig {
             keep_on_hold_release: false,
             max_popup_depth: default_max_popup_depth(),
             side_panel_definitions: false,
+            audio_url: String::new(),
+            count_lookups: false,
         }
     }
 }
@@ -457,6 +465,14 @@ impl Platform {
         match self {
             Platform::Windows => "Yu Gothic UI",
             Platform::Linux => "Noto Sans CJK JP",
+        }
+    }
+
+    /// Returns the text reader for a new config file.
+    pub const fn new_install_reader(self) -> &'static str {
+        match self {
+            Platform::Windows => crate::text::lens::ENGINE,
+            Platform::Linux => "builtin",
         }
     }
 }
@@ -721,7 +737,7 @@ pub struct FieldMapping {
 /// The Windows combo box puts `"(none)"` first. This string means that no
 /// field is mapped. `row_mapping` removes it before a save.
 /// The string is never stored, so it is not a source.
-pub const FIELD_SOURCES: [&str; 13] = [
+pub const FIELD_SOURCES: [&str; 14] = [
     "expression",
     "reading",
     "glossary",
@@ -735,6 +751,7 @@ pub const FIELD_SOURCES: [&str; 13] = [
     "furigana",
     "pitch_positions",
     "pitch_categories",
+    "audio",
 ];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1126,7 +1143,13 @@ pub fn load_or_create(path: &Path) -> Result<Config> {
             Ok(config)
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            let config = Config::default();
+            let mut config = Config::default();
+            // An existing file keeps its reader.
+            for profile in &mut config.profiles {
+                if let ProfileData::Full { settings } = &mut profile.data {
+                    settings.ocr.engine = Platform::current().new_install_reader().to_string();
+                }
+            }
             config.save(path)?;
             Ok(config)
         }

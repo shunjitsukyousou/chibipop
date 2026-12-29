@@ -94,12 +94,13 @@ pub enum BindAction {
     StaticRegion,
     SwitchLanguage,
     HookGame,
+    AnalyzeSentence,
 }
 
 impl BindAction {
-    pub const ALL: [Self; 9] = [Self::Lookup, Self::SelectedText, Self::Search,
+    pub const ALL: [Self; 10] = [Self::Lookup, Self::SelectedText, Self::Search,
         Self::SentenceSearch, Self::OcrClipboard, Self::AnkiAdd, Self::StaticRegion,
-        Self::SwitchLanguage, Self::HookGame];
+        Self::SwitchLanguage, Self::HookGame, Self::AnalyzeSentence];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -112,6 +113,7 @@ impl BindAction {
             Self::StaticRegion => "Set sentence area",
             Self::SwitchLanguage => "Switch language",
             Self::HookGame => "Hook this game",
+            Self::AnalyzeSentence => "Analyze sentence",
         }
     }
 
@@ -355,7 +357,8 @@ pub const PROFILE_FIELDS: &[&str] = &[
     "popup.scroll_popup", "popup.edge_autoscroll", "popup.side_panel", "popup.layer", "popup.layout_mode",
     "popup.dictionary_styling", "popup.show_examples", "popup.show_attributions", "popup.show_images",
     "popup.show_part_of_speech", "popup.show_inflections", "popup.hide_on_cursor_exit",
-    "popup.keep_on_hold_release", "popup.max_popup_depth", "popup.side_panel_definitions",
+    "popup.keep_on_hold_release", "popup.max_popup_depth", "popup.side_panel_definitions", "popup.audio_url",
+    "popup.count_lookups",
     "ocr.max_ocr_passes", "ocr.prefer_vertical", "ocr.capture_width",
     "ocr.capture_height", "ocr.scan_alphanumeric", "ocr.discard_furigana", "ocr.language", "ocr.engine",
     "per_character_lookup", "dictionaries.terms", "dictionaries.pitch", "dictionaries.per_language",

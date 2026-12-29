@@ -40,7 +40,7 @@ On Windows, `chibipop.exe` is a single binary with an embedded Tauri v2 and Svel
 ## What you need
 
 - Windows 10 or 11, or Linux with a Wayland desktop (Hyprland, Sway, or KDE Plasma).
-- Windows: nothing to install for optical character recognition (OCR). A new installation uses weipomu-ocr, which is included. You can also use Windows OCR (install Japanese in Windows Settings under Time & language), [little-ocr](https://github.com/stellarie/little-ocr) (pure-Rust CPU-only plugin, ~3.8 MiB models, ~3.6 MB RAM, zero Python/PyTorch/ONNX, 93.85% `vn_benchmark` accuracy), or MeikiOCR (1-click install inside chibipop).
+- Windows: nothing to install for optical character recognition (OCR). A new installation uses Google Lens, which needs an internet connection. For offline use, choose weipomu-ocr, which is included. You can also use Windows OCR (install Japanese in Windows Settings under Time & language), [little-ocr](https://github.com/stellarie/little-ocr) (pure-Rust CPU-only plugin, ~3.8 MiB models, ~3.6 MB RAM, zero Python/PyTorch/ONNX, 93.85% `vn_benchmark` accuracy), or MeikiOCR (1-click install inside chibipop).
 - Linux: a Japanese font such as Noto Sans CJK, GNU C Library (glibc) 2.39 or newer, and `libstdc++` with `GLIBCXX_3.4.31`.
 - A dictionary. chibipop includes no dictionary. On Windows, **Quick Setup** can download the recommended dictionaries. To add one yourself, download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
 - Optional: Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on to create flashcards.
@@ -113,15 +113,19 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Quick Setup & Settings** | **Simple Mode** gives a one-page **Quick Setup** dashboard (Dictionaries, Lookup & Shortcuts, Popup, OCR + 1-click MeikiOCR, and Anki). **Advanced Mode** organizes **Reading**, **Dictionaries & Anki**, **System**, and bottom-pinned **Search**. |
 | **Popup & Popup Studio** | WebView2 popup with real CSS3 and a contextual Action Bar (`+ Add`, `Edit & Add`, `Copy`, `Sentence`, `Snip`, `Snip & Lookup`, `Back`, `×`). While checking Anki duplicates, one disabled `Checking...` button replaces `+ Add` and `Edit & Add`. `Snip & Lookup` snips a region, runs OCR, copies text to the clipboard, and opens Sentence Search. Customize with the 3-tab (`CSS \| HTML \| JS`) **Popup Studio** (live preview, `? Hints` overlay, default HTML reference, custom HTML templates, and Available Tags + Custom Tags & Preview modal). Four themes live in [`themes/`](themes/). |
 | **Anki & Mining** | Checks duplicates with `canAddNotesWithErrorDetail`. Supports `<br>` glossary newlines, kana-only pitch fallback (`pitch_positions` and `pitch_categories`), `main_definition` / `main_definition_html`, dynamic `{expression}[{reading}]` templates with live preview, `anki.edit_before_add` with the Anki Card Editor modal, and Auto-window mining screenshots (captures the window under the lookup anchor by default, with sticky window or crop override). |
+| **Term audio** | Plays a recording of the word and adds it to Anki cards. You supply the address of an audio server. The **Play** button is Windows only. |
+| **Kanji dictionaries** | Click a kanji to see its entry from a Yomitan kanji dictionary. |
+| **Frequent words** | Windows only. Opt-in list of the words that you keep looking up, ready to add to Anki. |
+| **Sentence analysis** | Windows only. Underlines each word of a selected region by its part of speech and explains it. |
 | **Search** | **Dictionary Search** looks up typed words. **Sentence Search** displays a plain clickable sentence with no automatic tokenization or furigana. |
 | **Game text** | Windows only. Reads text straight from a game with the LunaHook files of LunaTranslator. OCR stays the fallback. |
 | **Text window** | Windows only. Shows the lines of the game with your character count, time, and speed. Lookups there and on web pages use the real text without OCR. |
-| **Google Lens** | Windows only. An online text reader for Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
+| **Google Lens** | Windows only. The default text reader of a new install. It is online and reads Japanese and Chinese. One request reads the display, and nearby lookups reuse the result until the text changes. |
 | **Chosen programs** | Windows only. Limits screen lookup to the programs that you pick. |
 | **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |
 | **little-ocr Plugin** | Pure-Rust, CPU-only OCR plugin powered by [little-ocr](https://github.com/stellarie/little-ocr). Uses ~3.8 MiB of models and ~3.6 MB RAM with zero Python, PyTorch, or ONNX Runtime, reaching 93.85% end-to-end `vn_benchmark` accuracy. See [Plugins](docs/PLUGINS.md) and [Benchmarks](docs/BENCHMARKS.md). |
 | **1-Click MeikiOCR** | Windows only. Opt-in `Install meikiocr` button in its Extensions row. Uses 64-bit Python 3.10–3.13 or `uv`, creates a local `.venv`, pre-warms the Hugging Face cache, and syncs `ocr.engine`. |
-| **weipomu-ocr** | Windows only. A Japanese OCR engine for visual novels. It is included and needs no Python and no download. A new installation uses it. After an update, enable it on the **Extensions** tab. |
+| **weipomu-ocr** | Windows only. A Japanese OCR engine for visual novels. It is included and needs no Python and no download. A new installation enables it as the offline reader. After an update, enable it on the **Extensions** tab. |
 | **Updater & Diagnostics** | Full multi-file Windows self-updater that preserves user files and provides **Restart now**. Includes Live Logs and System Diagnostics (CPU, RAM, GPU, and Processes). |
 | **Extras** | Selected-text lookup, screen-area text copy, and per-use Profiles. |
 
@@ -133,8 +137,8 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 
 - **Treat saved screenshots as private.** Anki cards can include a screenshot. chibipop saves a copy in `screenshots`, and Anki stores another copy.
 - Add only plugins that you trust.
-- chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or choose **Google Lens** as the text reader.
-- **Google Lens sends a picture of the display under the pointer to Google.** Close private windows first, or limit lookup to your games with **Only in chosen programs**.
+- chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or use **Google Lens** as the text reader.
+- **Google Lens is the default text reader of a new Windows install. It sends a picture of the display under the pointer to Google.** To read offline, set **Text reader** to **weipomu-ocr** or **Built-in (Windows OCR)**. Close private windows first, or limit lookup to your games with **Only in chosen programs**.
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
 - On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.

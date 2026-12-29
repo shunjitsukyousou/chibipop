@@ -1757,7 +1757,10 @@ the Linux tests.
 
 ---
 
-## 45. Words you keep looking up
+## 45. ~~Words you keep looking up~~ — DONE
+
+> **DONE 2026-12-23** as `popup.count_lookups` and the **Frequent Words** tab on Windows. A popup
+> must stay open for one second to count, which answers the open question below.
 
 **Saved 2026-12-22 as an idea. Not designed, not approved to build.** chibipop counts repeat
 lookups and offers the words that keep coming back as Anki cards.

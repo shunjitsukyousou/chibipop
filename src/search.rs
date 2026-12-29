@@ -244,7 +244,7 @@ fn search(dictionary: &dyn Dictionary, engine: &LookupEngine, dicts: &[DictInfo]
     if query.trim().is_empty() { return Ok(SearchResult::Empty); }
     let enabled = EnabledDictionary::new(dictionary, dicts, config);
     let hits = engine.run_for(&enabled, query, chinese)?;
-    let presentation = present::build(&hits, dicts, config, dictionary);
+    let presentation = present::build_chosen(query, &hits, dicts, config, dictionary)?;
     Ok(if presentation.top.is_some() { SearchResult::Found(Box::new(presentation)) }
         else { SearchResult::Miss })
 }

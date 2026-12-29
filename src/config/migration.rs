@@ -83,7 +83,7 @@ impl<'de> Deserialize<'de> for Config {
     }
 }
 
-/// The text reader of a new Windows installation: a plugin that the release includes.
+/// The offline reader that a new Windows installation enables. The release includes it.
 const NEW_INSTALL_ENGINE: &str = "weipomu-ocr";
 
 impl ProfileSettings {
@@ -101,7 +101,8 @@ impl ProfileSettings {
 impl Default for Config {
     fn default() -> Self {
         let mut plugins = PluginsConfig::default();
-        // A new Windows installation reads text with the bundled engine.
+        // A new Windows installation enables the bundled engine.
+        // `load_or_create` then selects Google Lens.
         // A saved configuration keeps its own engine. If the plugin cannot start,
         // chibipop uses Windows OCR.
         if cfg!(windows) {

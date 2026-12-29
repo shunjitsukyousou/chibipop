@@ -542,8 +542,9 @@ impl AnkiCall {
                 );
                 AnkiOutcome::Dupes { session, generation, dupes: dupes.map_err(|e| format!("{e:#}")) }
             }
-            AnkiCall::Add { id, session, expr, fields } => {
+            AnkiCall::Add { id, session, expr, mut fields } => {
                 let anki = &session.config().anki;
+                chibipop::audio::attach(&session.config().popup.audio_url, anki, &mut fields);
                 let note = if anki.edit_before_add {
                     chibipop::anki::gui_add_note(
                         &anki.url,
@@ -573,6 +574,8 @@ impl AnkiCall {
                     let image = chibipop::shot::encode(&bgra, w, h, &plan)?;
                     if anki.edit_before_add {
                         chibipop::shot::save(&image, &plan)?;
+                        let mut fields = plan.fields.clone();
+                        chibipop::audio::attach(&plan.audio_url, anki, &mut fields);
                         let picture = (!plan.picture_fields.is_empty()).then(|| {
                             chibipop::anki::NotePicture {
                                 data_base64: encode_base64(&image),
@@ -587,7 +590,7 @@ impl AnkiCall {
                             &anki.url,
                             &anki.deck,
                             &anki.model,
-                            &plan.fields,
+                            &fields,
                             &anki.field_map,
                             picture.as_ref(),
                         )
@@ -897,7 +900,9 @@ impl App {
             ),
             chibipop::config::BindAction::OcrClipboard => self.ocr_to_clipboard(session),
             chibipop::config::BindAction::AnkiAdd => self.feed(Event::AddRequested),
-            chibipop::config::BindAction::SwitchLanguage | chibipop::config::BindAction::HookGame => {
+            chibipop::config::BindAction::SwitchLanguage
+            | chibipop::config::BindAction::HookGame
+            | chibipop::config::BindAction::AnalyzeSentence => {
                 self.log.diag("control: this action is available on Windows only");
             }
             chibipop::config::BindAction::StaticRegion => {
@@ -3110,6 +3115,8 @@ impl App {
                     popup.discard_scroll();
                 }
             }
+            // Linux has no list for these counts.
+            Command::CountLookup(_) => {}
             // Screen content is written only after user opt-in.
             Command::LogLookup { headword, match_len } => {
                 self.log.lookup(&format!("{headword}  match={match_len}"));
@@ -3219,6 +3226,7 @@ impl App {
                 expr.chars().count(),
                 fields.len()
             ),
+            Command::CountLookup(_) => "action=count_lookup".to_string(),
             Command::LogLookup { match_len, .. } => {
                 format!("action=log_lookup match_len={match_len}")
             }

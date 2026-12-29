@@ -17,6 +17,29 @@ pub struct SettingsUiArgs {
     pub sentence: Option<String>,
 }
 
+/// Keeps the whole window above the taskbar.
+fn fit_to_work_area(win: &tauri::WebviewWindow) -> tauri::Result<()> {
+    let Some(monitor) = win.current_monitor()? else { return Ok(()) };
+    let work = *monitor.work_area();
+    let (outer, inner) = (win.outer_size()?, win.inner_size()?);
+    let size = tauri::PhysicalSize::new(outer.width.min(work.size.width), outer.height.min(work.size.height));
+    if size != outer {
+        // The configured minimum can exceed a small display.
+        win.set_min_size(None::<tauri::PhysicalSize<u32>>)?;
+        win.set_size(tauri::PhysicalSize::new(
+            size.width.saturating_sub(outer.width - inner.width),
+            size.height.saturating_sub(outer.height - inner.height),
+        ))?;
+    }
+    let at = win.outer_position()?;
+    let right = work.position.x + (work.size.width - size.width) as i32;
+    let bottom = work.position.y + (work.size.height - size.height) as i32;
+    win.set_position(tauri::PhysicalPosition::new(
+        at.x.clamp(work.position.x, right),
+        at.y.clamp(work.position.y, bottom),
+    ))
+}
+
 /// Runs the Tauri v2 settings window event loop.
 pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
     use chibipop::config;
@@ -132,6 +155,9 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
                 let _ = win.set_title(&format!("Chibipop v{}", env!("CARGO_PKG_VERSION")));
                 if let Some((x, y)) = saved_pos {
                     let _ = win.set_position(PhysicalPosition::new(x, y));
+                }
+                if let Err(e) = fit_to_work_area(&win) {
+                    eprintln!("chibipop: fitting the settings window failed: {e}");
                 }
                 let _ = win.show();
                 let _ = win.set_focus();
@@ -450,6 +476,10 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
             commands::search_dictionary,
             commands::search_sentence,
             commands::search_add_to_anki,
+            commands::term_audio,
+            commands::frequent_words,
+            commands::forget_frequent_word,
+            commands::clear_frequent_words,
             commands::submit_anki_editor,
             commands::write_edited_anki_card,
             commands::quit_app,
