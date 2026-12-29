@@ -177,6 +177,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - Parent hover preserves a child while the cursor crosses its source-word-to-popup sticky region.
 - Returning to a parent retires its descendants. Root dismissal hides the complete popup chain.
 - Popup-entry events control parent navigation. Screen cursor samples do not retire descendants.
+- On Windows, a hidden popup page reports no pointer leave. Each dispatch tick drops a hover mark
+  when its popup is gone or the cursor is outside the popup rectangle. A stale mark would send each
+  lookup Bind to the popup and block outside-click dismissal.
 - Hover and shortcut lookups ignore stale results after navigation or a capture hide. Selection drags do not open child popups.
 
 - `TextMeasure` takes an ordered list of styled spans and a wrap width. It returns
@@ -367,6 +370,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   returns true. `TextSource` then reads the full display with one call and keeps the lines.
   The kept lines answer until a text-sized change occurs in the capture box around the pointer.
   A page needs no growth, wrap probe, tile, or sentence tile.
+- `Config::default()` enables weipomu-ocr on Windows as the offline reader. `load_or_create` then
+  selects Google Lens. A blank full profile uses weipomu-ocr when that plugin is enabled. A saved
+  file keeps its engine. A file without an engine key uses Windows OCR.
 - A disabled selection and a failed plugin start use Windows OCR. A strike-disabled plugin
   shuts down its host before reporting unavailable, which closes its process tree.
 - The MeikiOCR adapter caps ONNX and OpenCV worker threads through `config.toml`.
@@ -397,7 +403,10 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - `text::exact` holds text that a program supplies with its place. A hover with this text skips capture
   and OCR. The text window reports the box of each visible character. A browser answers through UI
   Automation on a thread of its own, and OCR stays the fallback.
-- `tracker` adds the count to a NihongoTracker play session. It must never make a log.
+- `tracker` adds the counts of characters and lookups to a NihongoTracker play session. It must never
+  make a log, and it must never send a word.
+- `LookupCounter` counts the root popup over the game or the text window. A word counts one time for
+  each line, after 500 ms. A popup over another popup does not count.
 
 ## Japanese analysis
 
@@ -458,8 +467,14 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   Users can swap keys in one Apply.
   Linux validates configured chords. Apply requests direct portal bindings where supported.
   Native compositor bindings remain external configuration.
-- Linux settings run as a separate `chibipop settings` process with iced. The daemon
-  contains no GUI toolkit.
+- Linux settings run in `chibipop-ui`, a separate program that shows the Svelte UI from
+  `crates/chibipop-windows/ui`. `chibipop settings` starts it, and falls back to an iced
+  window when WebKitGTK is absent. The daemon links no web toolkit.
+- `chibipop-ui --search` shows one search page. It holds the search lock, answers the
+  search IPC socket, and holds the focus lock. `search_session.rs` owns that contract, and
+  the basic search window uses the same module. `search_view` in core builds the results.
+- `settings_view` in core owns the state and draft types that both backends exchange with
+  the UI. The UI reads `platform` from that state and hides what the platform lacks.
 - The shared `Config` and `SettingsForm` model lives in core. Both platform bins render
   widgets only.
 - Live-apply saves the configuration and sends `reload` over the control socket. Windows
@@ -563,7 +578,8 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - An Apply reads its archives from `Pending::library`, not from `Library::load`, until
   `commit` or `rollback`. `Library::load` restores quarantined archives.
 - An import finds its archive by file name (`Pending::added_files`). Titles can repeat.
-- `SettingsForm::stage_add` refuses an archive without a role. Settings must name each refused file.
+- `SettingsForm::stage_add` refuses an archive without a role. `settings_view::stage_archives` returns
+  the refused file names to both bins, and Settings must show them.
 - `settings_ui::fit_to_work_area` keeps the Settings window above the taskbar. The footer holds
   **Apply** and every status message, so a window that is too tall hides both.
 - `term.freq` is a denormalized column. The hot lookup path reads it without a join.
@@ -601,6 +617,9 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
   change `ocr.language`. A disabled Dictionary of the other language stays hidden.
 - The Windows popup sets its `lang` attribute from `ocr.language`. For Chinese text, a Microsoft
   Chinese font replaces the default Japanese font. A font that the user selected stays first.
+- When the OCR gives a `candidates` list for a character, the small-kana fallback and the
+  static confusion pairs use only that list. An empty list turns both off for the character.
+  Small vowels (`イ` as `ィ`) are tried only when a list offers them.
 
 ## Verification
 
@@ -658,7 +677,8 @@ Comments in `crates/chibipop-windows/tests/geometry_goldens.rs` and
 - Windows CI runs the Tier 0 gate: `pnpm install --frozen-lockfile`, `pnpm check`,
   `pnpm build`, verification of `dist/index.html` and `dist/popup.html`,
   `cargo test --workspace --exclude chibipop-linux`, and Clippy Pass 1 and Pass 2.
-- The Linux CI gate is temporarily disabled (`if: false`) until Linux UI parity is updated.
+- Linux CI runs the tests three times, the OCR quality gate, and Clippy Pass 1 and Pass 2.
+- The release workflow runs no tests. It publishes only when CI passed on the same commit.
 - Each platform build excludes the other platform bin crate.
 - The CI runner image is pinned to `ubuntu-24.04`. This is the oldest image that can link
   the statically linked `ort` prebuilt binary.

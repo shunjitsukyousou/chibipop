@@ -8,11 +8,9 @@ use crate::paths::{self, Paths};
 use crate::{capture, clipboard, daemon, settings, wayland};
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use std::io::Read;
+use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::ExitCode;
-
-const SEARCH_STDIN_LIMIT: u64 = crate::search::MAX_SEARCH_TEXT_BYTES as u64;
 
 #[derive(Parser)]
 #[command(name = "chibipop", version, about = "Japanese lookup engine (Wayland)")]
@@ -104,22 +102,33 @@ enum Command {
     },
 }
 
-fn read_search_stdin(reader: impl Read) -> Result<String> {
-    let mut bytes = Vec::new();
-    let mut limited = reader.take(SEARCH_STDIN_LIMIT + 1);
-    limited.read_to_end(&mut bytes)
-        .context("reading search text from stdin")?;
-    if bytes.len() as u64 > SEARCH_STDIN_LIMIT {
-        bail!("search stdin exceeds {SEARCH_STDIN_LIMIT} bytes");
-    }
-    String::from_utf8(bytes).context("search stdin is not UTF-8")
-}
-
 fn run_search(mut paths: Paths, mode: chibipop::search::SearchMode, text: Option<String>,
     read_stdin: bool, data_dir: Option<PathBuf>, profile_catalog: Option<PathBuf>,
     profile_id: Option<String>) -> Result<()> {
+    if let Some(mut ui) = settings::shared_ui(&paths) {
+        ui.arg("--search").arg(match mode {
+            chibipop::search::SearchMode::Dictionary => "dictionary",
+            chibipop::search::SearchMode::Sentence => "sentence",
+        });
+        for (flag, value) in [
+            ("--text", text.as_ref().map(OsString::from)),
+            ("--data-dir", data_dir.as_ref().map(OsString::from)),
+            ("--profile-catalog", profile_catalog.as_ref().map(OsString::from)),
+            ("--profile-id", profile_id.as_ref().map(OsString::from)),
+        ] {
+            if let Some(value) = value {
+                ui.arg(flag).arg(value);
+            }
+        }
+        if read_stdin {
+            ui.arg("--read-stdin");
+        }
+        // `exec` returns only when it fails, and nothing is consumed yet.
+        let e = std::os::unix::process::CommandExt::exec(&mut ui);
+        eprintln!("chibipop: starting {} failed: {e}", paths::UI_COMMAND);
+    }
     if let Some(data_dir) = data_dir { paths.data_dir = data_dir; }
-    let initial = if read_stdin { Some(read_search_stdin(std::io::stdin().lock())?) }
+    let initial = if read_stdin { Some(crate::search::read_search_stdin(std::io::stdin().lock())?) }
         else { text };
     let catalog = match profile_catalog {
         Some(path) => crate::search::take_snapshot(&paths, &path)?,
@@ -257,16 +266,4 @@ fn capture_dump(
         full,
         state_dir: paths.state_dir.clone(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    #[test]
-    fn search_stdin_preserves_unicode_and_line_breaks() {
-        let text = "猫。\n犬を見た。";
-        assert_eq!(read_search_stdin(Cursor::new(text.as_bytes())).unwrap(), text);
-    }
 }

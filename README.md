@@ -40,7 +40,7 @@ On Windows, `chibipop.exe` is a single binary with an embedded Tauri v2 and Svel
 ## What you need
 
 - Windows 10 or 11, or Linux with a Wayland desktop (Hyprland, Sway, or KDE Plasma).
-- Windows: Japanese optical character recognition (OCR) in Windows Settings under Time & language, [little-ocr](https://github.com/stellarie/little-ocr) (pure-Rust CPU-only plugin, ~3.8 MiB models, ~3.6 MB RAM, zero Python/PyTorch/ONNX, 93.85% `vn_benchmark` accuracy), MeikiOCR (1-click install inside chibipop), or weipomu-ocr (included).
+- Windows: nothing to install for optical character recognition (OCR). A new installation uses Google Lens, which needs an internet connection. For offline use, choose weipomu-ocr, which is included. You can also use Windows OCR (install Japanese in Windows Settings under Time & language), [little-ocr](https://github.com/stellarie/little-ocr) (pure-Rust CPU-only plugin, ~3.8 MiB models, ~3.6 MB RAM, zero Python/PyTorch/ONNX, 93.85% `vn_benchmark` accuracy), or MeikiOCR (1-click install inside chibipop).
 - Linux: a Japanese font such as Noto Sans CJK, GNU C Library (glibc) 2.39 or newer, and `libstdc++` with `GLIBCXX_3.4.31`.
 - A dictionary. chibipop includes no dictionary. On Windows, **Quick Setup** can download the recommended dictionaries. To add one yourself, download **Jitendex for Yomitan** from [Jitendex](https://jitendex.org/pages/downloads.html). Do not unzip the `.zip` file.
 - Optional: Anki with the [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on to create flashcards.
@@ -125,7 +125,7 @@ bindr = ALT, F, exec, chibipop ctl bind-up my-lookup
 | **Language switch** | Windows only. A shortcut and a tray item switch between Japanese and Chinese, with separate dictionaries for each language. |
 | **little-ocr Plugin** | Pure-Rust, CPU-only OCR plugin powered by [little-ocr](https://github.com/stellarie/little-ocr). Uses ~3.8 MiB of models and ~3.6 MB RAM with zero Python, PyTorch, or ONNX Runtime, reaching 93.85% end-to-end `vn_benchmark` accuracy. See [Plugins](docs/PLUGINS.md) and [Benchmarks](docs/BENCHMARKS.md). |
 | **1-Click MeikiOCR** | Windows only. Opt-in `Install meikiocr` button in its Extensions row. Uses 64-bit Python 3.10–3.13 or `uv`, creates a local `.venv`, pre-warms the Hugging Face cache, and syncs `ocr.engine`. |
-| **weipomu-ocr** | Windows only. A Japanese OCR engine for visual novels. It is included and needs no Python and no download. Enable it on the **Extensions** tab. |
+| **weipomu-ocr** | Windows only. A Japanese OCR engine for visual novels. It is included and needs no Python and no download. A new installation enables it as the offline reader. After an update, enable it on the **Extensions** tab. |
 | **Updater & Diagnostics** | Full multi-file Windows self-updater that preserves user files and provides **Restart now**. Includes Live Logs and System Diagnostics (CPU, RAM, GPU, and Processes). |
 | **Extras** | Selected-text lookup, screen-area text copy, and per-use Profiles. |
 
@@ -138,7 +138,7 @@ chibipop reads the screen around your pointer. Plugins run as separate programs 
 - **Treat saved screenshots as private.** Anki cards can include a screenshot. chibipop saves a copy in `screenshots`, and Anki stores another copy.
 - Add only plugins that you trust.
 - chibipop uses the internet only when you click **Check for updates**, opt into 1-click **Install meikiocr**, or use **Google Lens** as the text reader.
-- **Google Lens is the default text reader of a new Windows install. It sends a picture of the display under the pointer to Google.** To read offline, set **Text reader** to **Built-in (Windows OCR)**. Close private windows first, or limit lookup to your games with **Only in chosen programs**.
+- **Google Lens is the default text reader of a new Windows install. It sends a picture of the display under the pointer to Google.** To read offline, set **Text reader** to **weipomu-ocr** or **Built-in (Windows OCR)**. Close private windows first, or limit lookup to your games with **Only in chosen programs**.
 - chibipop sends Anki cards to AnkiConnect on your computer at `http://localhost:8765` unless you change the address.
 - chibipop never downloads a model automatically on first run.
 - On Windows, the recommended dictionary download also uses the internet. It starts only when you click it.
@@ -184,7 +184,7 @@ pnpm build
 cargo build --release -p chibipop-windows
 cargo test --workspace --exclude chibipop-linux
 
-# Linux binary and tests (Linux CI gate is temporarily paused for UI parity)
+# Linux binary and tests
 cargo build --release -p chibipop-linux
 cargo test --workspace --exclude chibipop-windows
 ```

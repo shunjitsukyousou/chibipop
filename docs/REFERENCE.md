@@ -698,7 +698,7 @@ browser-ocr = false             # Windows: true = OCR in browsers instead of the
 [hook]                          # Windows: text from games
 folder = ""                     # LunaTranslator folder; empty = `lunahook` beside the program
 
-tracker = false                 # send the character count to NihongoTracker
+tracker = false                 # send the counts of characters and lookups to NihongoTracker
 tracker-url = ""                # empty = http://127.0.0.1:3000
 keep-window-closed = false      # true = the text window opens only by hand
 
@@ -1189,7 +1189,7 @@ highlight on you get one box, not four.
 Each host runs the workspace minus the foreign bin crate. On Windows, CI also runs the
 Tauri/Svelte frontend checks (`pnpm install --frozen-lockfile`, `pnpm check`, `pnpm build`,
 and verification of `dist/index.html` and `dist/popup.html`) before Rust tests and Clippy.
-The Linux CI gate is temporarily disabled (`if: false`) until Linux UI parity is updated.
+Linux CI runs the tests three times, then the OCR quality gate and Clippy.
 
 ```bash
 cargo test --workspace --exclude chibipop-linux     # Windows

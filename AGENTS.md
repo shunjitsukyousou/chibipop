@@ -14,8 +14,7 @@ in the same change.
 
 ## Commands
 
-Linux is the development platform. CI verifies Windows. CI temporarily disables
-the Linux gate (`if: false`) until Linux UI parity is complete.
+Linux is the development platform. CI verifies Linux and Windows.
 
 Every link command must exclude one bin crate. Both bin crates produce a binary
 named `chibipop`. Cargo puts every binary into one target directory. Therefore,
@@ -29,7 +28,7 @@ powershell -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 # Windows CI Tier 0 verifies dist/index.html and dist/popup.html after build.
 pnpm --dir crates/chibipop-windows/ui install --frozen-lockfile && pnpm --dir crates/chibipop-windows/ui check && pnpm --dir crates/chibipop-windows/ui build
 
-cargo build --release -p chibipop-linux
+cargo build --release -p chibipop-linux --features shared-ui
 cargo build --release -p chibipop-windows
 
 # The test gates, as ci.yml and release.yml run them.
@@ -71,9 +70,9 @@ cargo clippy --workspace --color never --all-targets --all-features -- -D warnin
 `docs/REGRESSION.md` defines the automated gate and the manual tests.
 
 - **Automated gate** — runs without a screen. CI runs the sweep three times to
-  find process-global races. The Linux pass count has a ceiling of 360, not a
-  floor. CI fails when the Linux count is greater than 360. Core holds at most
-  200 tests. The Linux crate holds at most 160. The Windows gate has no
+  find process-global races. The Linux pass count has a ceiling of 450, not a
+  floor. CI fails when the Linux count is greater than 450. Core holds at most
+  260 tests. The little-ocr crate holds at most 30. The Linux crate holds at most 160. The Windows gate has no
   ceiling. See `docs/BACKLOG.md` item 42.
 - **Manual tests** — a person tests each feature by hand. No test launches the
   daemon, the `chibipop` binary, or a child `chibipop` process. No test needs a
@@ -90,13 +89,13 @@ of `workflow_dispatch` with `bless=true` rewrites the goldens into an artifact. 
 src/                     core library `chibipop`: behavior, no OS calls
 src/analysis/            Japanese analysis service and model checks
 src/select/              Card selection and gesture state
-crates/chibipop-linux/               Wayland bin, tray, OCR engine under src/ocr/
+crates/chibipop-linux/               Wayland bin, tray, OCR engine under src/ocr/, settings window under src/ui/
 crates/chibipop-little-ocr/          Self-contained pure-Rust little-ocr v2 plugin binary
 crates/chibipop-windows/             Win32 bin, Tauri v2 host, DirectWrite measurement, geometry goldens
 crates/chibipop-windows/src/settings_ui/  Tauri v2 IPC commands and WebView2 popup/settings host
 crates/chibipop-windows/ui/          Svelte 5 + Vite UI (Settings with Quick Setup and Update, Popup Studio, Search, Card Editor)
 docs/                                GUIDE, PLUGINS, BENCHMARKS, REFERENCE, LINUX, REGRESSION, RELEASING, BACKLOG
-plugins/                             Bundled Windows text readers: meikiocr (adapter), little-ocr (manifest), weipomu-ocr (prebuilt)
+plugins/                             Bundled Windows text readers: meikiocr (adapter), little-ocr (manifest; release pins its models to `LITTLE_OCR_TAG`), weipomu-ocr (prebuilt)
 ```
 
 `ARCHITECTURE.md` contains the control flow and the rules. `CONTEXT.md`

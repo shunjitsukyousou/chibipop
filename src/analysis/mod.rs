@@ -386,7 +386,7 @@ mod tests {
         let word = |text: &str, x, y, w| crate::text::layout::OcrWord {
             text: text.into(),
             rect: crate::geom::PhysRect { x, y, w, h: 20 },
-            candidates: Vec::new(),
+            candidates: None,
         };
         let lines = [
             crate::text::layout::OcrLine { words: vec![word("ご飯を", 0, 0, 60), word("食", 60, 0, 20)] },

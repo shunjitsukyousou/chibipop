@@ -1,5 +1,6 @@
 <script lang="ts">
   import { applyUpdate, checkForUpdates, restartApp } from '../api';
+  import { platform } from '../platform';
   import type { UpdateCheckDto } from '../types';
   import UpdateConfirmModal from '../components/UpdateConfirmModal.svelte';
 
@@ -96,7 +97,9 @@
         <button type="button" disabled={checking || applying} onclick={handleCheckUpdates}>
           {checking ? 'Checking...' : 'Check for updates'}
         </button>
-        {#if checkResult?.available && checkResult.tag}
+        {#if platform.linux && checkResult?.release_url}
+          <a href={checkResult.release_url} target="_blank" rel="noreferrer">Open release page</a>
+        {:else if !platform.linux && checkResult?.available && checkResult.tag}
           <button type="button" class="primary" disabled={applying} onclick={handleOpenConfirm}>
             Update
           </button>

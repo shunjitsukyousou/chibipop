@@ -26,8 +26,11 @@ Anki export, themes, and OCR plugins.
 
 - **A computer with Windows 10 or 11**, or **Linux with a Wayland
   desktop**. See [Linux](#10-linux) if you are not sure what that means.
-- **On Windows: Japanese OCR language support.** Install Japanese through
-  Windows Settings > Time & language. Make sure the OCR feature is installed.
+- **On Windows: nothing to install for OCR.** A new installation reads the
+  screen with Google Lens, which needs an internet connection. For offline use,
+  choose weipomu-ocr, which comes with chibipop. It needs a CPU with AVX2 and
+  FMA. Most PCs since 2015 have them. On an older CPU, use Windows OCR.
+  Install Japanese for it through Windows Settings > Time & language.
 - **At least one definition dictionary.** chibipop does not include one.
   The next section explains how to get one.
 
@@ -178,7 +181,7 @@ This table shows the differences that matter before you start.
 | | Windows | Linux |
 |---|---|---|
 | **Lookup modes** | **Follow pointer**, **While held**, **Turn on / off**, and **Once per press**. chibipop reads the lookup key itself. | The same four modes, but your desktop must send the lookup key to chibipop. |
-| **Default OCR engine** | Windows OCR, built into Windows | **meikiocr**, bundled with chibipop |
+| **Default OCR engine** | **Google Lens**, online | **meikiocr**, bundled with chibipop |
 | **OCR languages** | languages supported by the selected engine. Windows OCR needs an installed OCR language pack. | Japanese |
 | **Other OCR engines** | yes, through plugins | not currently |
 | **Dictionary changes** | **Apply** edits the database in place | **Rebuild** reads every archive again |
@@ -194,7 +197,7 @@ says otherwise.
 
 Use the settings window to change your preferences. Click **Apply** to
 save. While chibipop runs, most changes take effect at once, including
-switching the Windows OCR engine.
+switching the OCR engine on Windows.
 
 On Windows, the Settings sidebar shows all categories at all times with no
 Simple/Advanced view toggle:
@@ -374,7 +377,9 @@ line of the backlog, and a line that you skip do not count.
 With a text box, chibipop reads the box with your **Text reader** each time the
 text changes. With Google Lens, each read sends a picture of the box to Google.
 
-Turn on **Send to NihongoTracker** to add the count to your play session there.
+Turn on **Send to NihongoTracker** to add the count to your play session there. chibipop
+also sends how many words you looked up, and never the words. A word counts one time for each
+line, and only when its popup stays open for half a second.
 chibipop never makes a log. Open the dashboard of NihongoTracker, check the
 session, and click **Log** or **Discard**.
 
@@ -836,11 +841,11 @@ style.
 
 ## 9. Changing the OCR engine
 
-**Windows only.** On a new install, chibipop reads the screen with Google
-Lens. An install from before this change keeps its engine. You can select
-Windows OCR, the engine that is built into Windows, or a different engine.
-The settings window calls the engine the **Text reader**, and it calls a
-replacement an extension.
+**Windows only.** A new installation reads the screen with Google Lens. An
+update keeps the engine that you already use. You can choose weipomu-ocr, which
+comes with chibipop, Windows OCR, which is built into Windows, or a different
+engine. The settings window calls the engine the **Text reader**, and it calls
+an added engine an extension.
 
 On Linux, there is nothing to change. The Linux build always uses
 **meikiocr**, which comes with it. See [`docs/LINUX.md`](LINUX.md).
@@ -855,7 +860,8 @@ chibipop handles dictionary lookup, the popup, and the highlight.
 Google Lens is the most accurate reader. It reads Japanese and Chinese, and
 it needs an internet connection. It is the default on a new install.
 
-To read offline, set **Text reader** to **Built-in (Windows OCR)**.
+To read offline, set **Text reader** to **weipomu-ocr** or
+**Built-in (Windows OCR)**.
 To select Google Lens again:
 
 1. Open **Text recognition** or **Quick Setup**.
@@ -871,6 +877,8 @@ waits 60 seconds. meikiocr stays available as the offline reader.
 
 weipomu-ocr is an OCR engine for Japanese visual novels. The Windows download
 includes it in `plugins/weipomu-ocr/`. It needs no Python and no download.
+It is the offline reader. A new installation enables it, so start at step 2.
+After an update from an older version, start at step 1:
 
 1. On the **Extensions** tab, tick **Enable** beside **weipomu-ocr**.
 2. On the **Text recognition** tab, choose **weipomu-ocr** under
@@ -981,6 +989,10 @@ Run chibipop directly from the flake. The flake builds the Linux binary for
 `x86_64-linux` and `aarch64-linux`. The package includes the OCR models,
 the Japanese analysis model, a desktop entry, and a systemd user unit.
 The binary embeds the deconjugation rules. The package does not include dictionaries.
+It also includes the shared settings and search windows.
+
+A change to `crates/chibipop-windows/ui/pnpm-lock.yaml` needs a new `pnpmDeps`
+hash in `flake.nix`. `nix build` fails and prints the correct hash.
 
 ```bash
 nix run github:stellarie/chibipop -- run
@@ -1165,8 +1177,8 @@ for CUDA.
 Windows CI runs the Tier 0 gate: frontend checks (`pnpm install --frozen-lockfile`,
 `pnpm check`, `pnpm build`, and `dist/index.html` + `dist/popup.html` verification),
 `cargo test --workspace --exclude chibipop-linux`, and Clippy Pass 1 and Pass 2.
-The Linux CI gate is temporarily disabled until Linux UI parity is updated.
-Core holds at most 200 tests, and the Linux crate holds at most 160 (ceiling 360).
+Linux CI runs the tests three times, then the OCR quality gate and Clippy.
+Core holds at most 260 tests, little-ocr 30, and the Linux crate 160 (ceiling 450).
 No automated test launches `chibipop` or needs a real desktop. See
 [`docs/REGRESSION.md`](REGRESSION.md) for the gate and manual tests.
 

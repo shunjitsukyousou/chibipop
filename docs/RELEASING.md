@@ -30,9 +30,11 @@ chibipop-vX.Y.Z-windows-x64/
   plugins/meikiocr/plugin.toml
   plugins/meikiocr/adapter.py
   plugins/meikiocr/config.toml
-  plugins/weipomu-ocr/         the weipomu-ocr engine and models, ~24 MiB
+  plugins/little-ocr/          little-ocr.exe, plugin.toml, config.toml, README.md
+    models/                    the little-ocr models, pinned (see below)
+  plugins/weipomu-ocr/         the weipomu-ocr engine and models, ~26 MiB
     weipomu-ocr.exe
-    model.bin  detector.bin  lm.bin
+    model.bin  detector.bin  names.bin  lm.bin
     plugin.toml
     SHA256SUMS.txt
     README.md
@@ -59,6 +61,26 @@ thread cap — the user edits that file, never `adapter.py` or `plugin.toml`.
 **`plugins/weipomu-ocr/` is a prebuilt third-party engine.** Its author supplies
 the whole folder. Never edit a file in it. To update the engine, replace the
 folder and check it with `sha256sum -c SHA256SUMS.txt`.
+
+### The little-ocr pin
+
+The zip carries the models of one little-ocr release. The Windows job
+downloads the release that `LITTLE_OCR_TAG` names in
+`.github/workflows/release.yml`. It does not take the latest release.
+The latest release can carry a detector that regresses chibipop. The
+`det_v5` detector in little-ocr v1.5.1 scored 70.67% on kanken (v1.3:
+91.59%) and 30% stress CER (v1.3: 6%).
+
+The job checks the zip against `SHA256SUMS.txt`. It unzips the models
+and checks every file that the sums file lists. It then checks
+`det_q8.ldet` against `LITTLE_OCR_DET_SHA256`, the pinned detector
+hash. A mismatch fails the job before any asset exists.
+
+To move the pin:
+
+1. Benchmark the new little-ocr bundle in chibipop.
+2. Change `LITTLE_OCR_TAG` and `LITTLE_OCR_DET_SHA256` in one commit.
+3. Update the model footprint in [`BENCHMARKS.md`](BENCHMARKS.md).
 
 ### The Linux tarball
 
@@ -92,6 +114,9 @@ digests are verified twice — once by `scripts/package-linux.sh` as it stages
 them (a mismatch fails the release) and once by the binary when the OCR
 engine opens (a mismatch refuses the engine rather than recognising with
 something else).
+
+`chibipop-ui` is the one file that needs more: it links WebKitGTK from the
+distro. `chibipop` runs without it and opens a basic settings window.
 
 **The tarball works with no network and no first-run download.** There is no
 `libonnxruntime.so` in it and no rpath: on linux-x64 `ort`'s pinned
@@ -343,8 +368,7 @@ Windows-only release.
 ## What CI enforces
 
 `.github/workflows/ci.yml` runs the [`REGRESSION.md`](REGRESSION.md) automated gate on
-every push to `main` and every pull request. The Linux CI gate is temporarily disabled
-(`if: false`) until Linux UI parity is updated. Both bins are named `chibipop`, so
+every push to `main` and every pull request. Both bins are named `chibipop`, so
 link-producing steps exclude the foreign bin crate (see the workspace `Cargo.toml`):
 
 - Frontend checks in `crates/chibipop-windows/ui/`: `pnpm install --frozen-lockfile`,
@@ -353,7 +377,7 @@ link-producing steps exclude the foreign bin crate (see the workspace `Cargo.tom
   wheel accumulator's process-global
   statics produced an intermittent red once that a single run missed.
   This Windows sweep has no count ceiling. The Linux sweep must stay at or
-  below the **ceiling** of 360. See item 42 in `docs/BACKLOG.md`.
+  below the **ceiling** of 450. See item 42 in `docs/BACKLOG.md`.
 - Clippy, asserting the accepted-error **count is exactly 1**. The repo
   carries one accepted error on purpose, so `-D warnings` always exits
   non-zero; a second is the regression to catch, and an exit code cannot see
@@ -367,11 +391,10 @@ link-producing steps exclude the foreign bin crate (see the workspace `Cargo.tom
 - Clippy again with those suppressed, asserting **zero** other findings.
 - `cargo build --release --workspace --exclude chibipop-linux`.
 
-`.github/workflows/release.yml` runs a subset of the same gates on the tag
-itself — tests on both platforms, plus the OCR quality gate on the Linux job —
-and refuses to build at all if the tag disagrees with `Cargo.toml`. It is not
-a second CI: pushing a tag on a commit CI has not already gated is the mistake
-it cannot save you from.
+`.github/workflows/release.yml` runs no tests. Its `ci` job waits for the CI run
+of the same commit. No draft exists unless that run passed. The workflow refuses
+to build at all if the tag disagrees with `Cargo.toml`. Both build jobs restore
+the dependency cache that CI saves on `main`.
 
 ### What CI cannot do
 

@@ -40,6 +40,7 @@ optdepends=(
 	'xdg-desktop-portal: capture and global-shortcut channels on KDE and GNOME'
 	'pipewire: the portal capture stream (dlopened, only on that rung)'
 	'slurp: interactive screenshot region and window selection'
+	'webkit2gtk-4.1: the full settings window - without it a basic window opens'
 )
 provides=("chibipop=$pkgver")
 conflicts=('chibipop')
@@ -63,6 +64,7 @@ package() {
 	cd "$srcdir/chibipop-v$pkgver-linux-x64"
 
 	install -Dm755 chibipop "$pkgdir/usr/bin/chibipop"
+	install -Dm755 chibipop-ui "$pkgdir/usr/bin/chibipop-ui"
 
 	install -Dm644 -t "$pkgdir/usr/share/$_pkgname/models/meiki" \
 		models/meiki/*.onnx models/meiki/SHA256SUMS.txt models/meiki/LICENSE.md

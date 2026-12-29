@@ -1712,13 +1712,14 @@ Main reached exactly 360 passing tests on Windows. After that, each pull request
 added a test for a reproduced bug failed the Tier 0 gate, although every test passed.
 On 2026-11-15 the user removed the Windows ceiling in `ci.yml`. The value was 360 at first. Then it was
 364 as a temporary value, which admitted the four tests of the Inflection chain toggle and
-the stem and suru lookup fixes. The Linux ceiling stays at 360. The Windows gate prints the
+the stem and suru lookup fixes. The Linux ceiling stayed at 360 until 2026-12-25. It is now
+450, because the merged upstream tests and little-ocr brought the Linux total to 418. The Windows gate prints the
 total and fails on a test failure only.
 
 Questions for the later release:
 
 - Does a count ceiling stop test bloat, or does it only block bug-fix tests?
-- Do the limits of 200 core tests and 160 tests for each platform crate still apply?
+- Do the limits of 260 core tests and 160 tests for each platform crate still apply?
   CI checks only the Linux total.
 - Which tests can be merged or removed?
 
@@ -1777,4 +1778,5 @@ only on a click.
 **What it needs.** An on/off setting and a clear button, because `ARCHITECTURE.md` says that
 lookup content reaches disk only with the lookup log on. That rule must change with it. The file
 must also join `is_preserved_user_path` in `src/update.rs`, or an update can replace it. Open
-question: does a hover count, or only a popup that stays open for a moment?
+question: does a hover count, or only a popup that stays open for a moment? `LookupCounter` in
+`src/hook/reading.rs` uses 500 ms and one count for each line. It keeps no words on the disk.

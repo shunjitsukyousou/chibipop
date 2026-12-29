@@ -3,7 +3,6 @@ mod dictionary;
 mod ipc;
 mod meikiocr;
 mod popup;
-mod search;
 mod text_window;
 
 use std::path::PathBuf;
@@ -46,7 +45,8 @@ pub fn run(args: SettingsUiArgs) -> anyhow::Result<()> {
     use chibipop::config;
     use chibipop::library::Library;
     use chibipop::settings;
-    use commands::{AppState, InnerState, RuntimeStatusDto, WindowPrefs};
+    use chibipop::settings_view::RuntimeStatusDto;
+    use commands::{AppState, InnerState, WindowPrefs};
     use ipc::{ClientToDaemon, DaemonToClient, IpcClient};
     use serde::Serialize;
     use std::collections::{HashMap, HashSet};

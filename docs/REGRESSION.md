@@ -30,9 +30,9 @@ The automated gate holds only tests of real user flows and reproduced bugs.
 No automated test launches the daemon, the `chibipop` binary, or a child `chibipop`
 process. No automated test needs a real screen or desktop.
 
-The Linux pass count has a ceiling, not a floor. CI fails when the Linux count is greater than 360.
+The Linux pass count has a ceiling, not a floor. CI fails when the Linux count is greater than 450.
 The Windows gate has no ceiling. See item 42 in `docs/BACKLOG.md`.
-Core holds at most 200 tests. The Linux crate holds at most 160.
+Core holds at most 260 tests. The little-ocr crate holds at most 30. The Linux crate holds at most 160.
 Do not bloat the test count. Add a test only for a real user flow or a reproduced bug.
 Raise the Linux ceiling only in a reviewed pull request.
 
@@ -112,7 +112,7 @@ exercises the v0.8.0 incremental path, which did not exist that day.
 ## The automated gate (~2 min, no screen)
 
 **The `pnpm` and `cargo` lines below are the Windows CI contract.** `.github/workflows/ci.yml` is the authoritative
-source for this gate. The Linux CI gate is temporarily disabled (`if: false`) until Linux UI parity is updated.
+source for this gate.
 Read that workflow before you trust this prose, because the workflow moves
 first and this page follows it. The clippy baseline last moved on **2026-08-26**, per the comment
 in `ci.yml`. The test and timing numbers beside the lines were last re-measured on **2026-08-11**.
@@ -208,8 +208,8 @@ check-shaped clippy spans the whole workspace unexcluded.
 > CI.** That one failure is expected. A *second* golden failure, or a divergence in any other
 > fixture, is a real finding.
 
-**The Linux test count is a ceiling, not a floor.** A new test must justify itself. CI asserts `≤ 360`
-on Linux. The Windows gate has no ceiling. CI prints the total on both. Core holds at most 200 tests and the Linux crate at most 160. The totals
+**The Linux test count is a ceiling, not a floor.** A new test must justify itself. CI asserts `≤ 450`
+on Linux. The Windows gate has no ceiling. CI prints the total on both. Core holds at most 260 tests, little-ocr 30, and the Linux crate 160. The totals
 quoted above are history, from before the prune. A *higher* number than the Linux ceiling is the thing to
 explain. The clippy counts are equalities — that is the difference between the rows and it is
 deliberate.
@@ -1039,6 +1039,8 @@ meaningless without the PID beside it.
 - Repeat with Hold and Toggle. Keep the source window focused. Test custom CSS, HTML, and JS.
 - Enable capture exclusion. Check a capture for popup pixels. Dismiss while a lookup is pending.
   A late measurement must leave the popup hidden.
+- Turn on screenshot-on-add. Point at the popup and add a card. Move the cursor off the popup while
+  it is hidden. The next lookup key must look up screen text, and an outside click must hide the popup.
 
 ### 1.12 The scan overlay can be switched on live
 
@@ -1929,10 +1931,12 @@ directory. Do not create or hand-edit `chibipop.toml` first: the point is the
 true first-run path, before any config exists.
 
 1. `<folder>\chibipop.exe run` starts with no errors or plugin warnings. The
-   built-in engine remains selected, so discovery leaves saved enablement
-   unchanged without spawning a plugin. The stderr startup line reads
-   `chibipop: OCR engine: windows-ocr` (`WindowsOcr::name()` at
-   `src/text/ocr.rs:275`).
+   folder has no `chibipop.toml`, so this is a new installation. Google Lens is
+   selected, and weipomu-ocr is enabled. The stderr startup line names Google Lens.
+   Select weipomu-ocr and restart: the line reads `chibipop: OCR engine: weipomu-ocr`. Repeat with a saved `chibipop.toml` from an
+   older release: the startup line names the engine in that file. Repeat with
+   `plugins/weipomu-ocr/model.bin` renamed: chibipop starts on Windows OCR and the log
+   gives the reason.
 2. `chibipop.exe settings` opens the embedded Tauri v2 + Svelte 5 settings window
    with all sidebar categories visible (`Quick Setup` at the top, `Reading`, `Dictionaries & Anki`,
    `System`, `Search`, and `Update` at the bottom with no Simple/Advanced toggle).
@@ -1940,7 +1944,7 @@ true first-run path, before any config exists.
    **"little-ocr"**, **"meikiocr"**, and **"weipomu-ocr"** (built from `["builtin"]` plus every successfully parsed discovered text-provider).
 4. The **Extensions** tab does not say "No plugins found" here. `discover()` finds
    the bundled plugins and lists three rows: **"little-ocr 0.1.0"**, **"meikiocr 0.1.0"**, and
-   **"weipomu-ocr 1.0.0"**, each with the status **"Disabled"** and the **Enable** checkbox unchecked. The state comes from the
+   **"weipomu-ocr 1.1.0"**. Only weipomu-ocr is enabled. The state comes from the
    saved config and is not changed by discovery.
    "No plugins found in `<path>`." remains valid only when `plugins/` is empty
    or missing.
@@ -1978,7 +1982,7 @@ Fixture: `docs/fixtures/live/01-japanese-modern.html` ("01 — modern" in `docs/
 recognizer language `ja`. `m26` is the 26px baseline line — "学生は図書館で新しい辞書を借りました。",
 the fixture's own label calls it the same line and size as `ocr-corpus.html`'s J1.
 
-1. **Built-in.** `[ocr]` has no `engine` key, or `engine = "builtin"`. Start
+1. **Built-in.** A saved `[ocr]` has no `engine` key, or `engine = "builtin"`. Start
    (`chibipop.exe run`). Open page 01, hover `m26`, record the resolved word. Confirm the stderr
    startup line reads `chibipop: OCR engine: windows-ocr`.
 2. **meikiocr.** Set `engine = "meikiocr"` under `[ocr]`. Apply. Open page 01, hover the same spot
@@ -2475,6 +2479,8 @@ Use one 32-bit game and one 64-bit game.
 10. Change the size of the game window. The count continues.
 11. Turn on **Send to NihongoTracker** and read for a minute in a linked game. The play session on
     its dashboard shows the characters. No log exists. Click **Log**. The form has the same count.
+    Look up two words in the game and one in the text window, one of them two times in the same line.
+    Then save the log. The page of the title in NihongoTracker counts three lookups.
 12. Read the first line of a game. The text window opens, and the game keeps the focus. Look up a
     word in the window, also after a scroll, a resize, a move to another display, and with vertical text.
     The log shows no OCR for these lookups. Add a card. Its sentence is the sentence of the window.

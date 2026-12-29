@@ -1,3 +1,4 @@
+import { chordOf, platform, withChord } from './platform';
 import type { Bind, TriggerMode } from './types';
 
 export function lookupMode(mode: TriggerMode) {
@@ -6,15 +7,15 @@ export function lookupMode(mode: TriggerMode) {
 
 export function activation(binds: Bind[], mode: TriggerMode) {
   const modes = new Set(binds
-    .filter(b => b.enabled && b.action === 'lookup' && b.windows.trim())
+    .filter(b => b.enabled && b.action === 'lookup' && chordOf(b).trim())
     .map(b => lookupMode(b.mode)));
   const locked = modes.size > 0;
   const follow = !locked && mode === 'live';
   return { modes, locked, follow, hold: modes.has('hold-key') };
 }
 
-export function assignKey(bind: Bind, windows: string) {
-  return { windows, enabled: bind.enabled || (!bind.windows.trim() && !!windows) };
+export function assignKey(bind: Bind, chord: string): Partial<Bind> {
+  return { ...withChord(chord), enabled: bind.enabled || (!chordOf(bind).trim() && !!chord) };
 }
 
 const modifiers = new Map([['shift', 16], ['ctrl', 17], ['control', 17], ['alt', 18]]);
@@ -45,7 +46,28 @@ function family(key: number) {
   return key >= 0xa0 && key <= 0xa5 ? 16 + ((key - 0xa0) >> 1) : key;
 }
 
+const aliases = new Map([
+  ['control', 'ctrl'], ['meta', 'super'], ['mod4', 'super'], ['logo', 'super'],
+  ['win', 'super'], ['mod1', 'alt'],
+]);
+
+/** The desktop owns the key names, so only an equal chord is a conflict. */
+function linuxConflicts(binds: Bind[]) {
+  const ids = new Set<string>();
+  const seen = new Map<string, string>();
+  for (const bind of binds) {
+    if (!bind.enabled || !bind.linux.trim()) continue;
+    const chord = bind.linux.toLowerCase().split('+')
+      .map(part => aliases.get(part.trim()) ?? part.trim()).sort().join('+');
+    const other = seen.get(chord);
+    if (other) ids.add(other).add(bind.id);
+    else seen.set(chord, bind.id);
+  }
+  return { ids, warnings: ids.size ? ['Choose different keys for the overlapping shortcuts.'] : [] };
+}
+
 export function shortcutConflicts(binds: Bind[]) {
+  if (platform.linux) return linuxConflicts(binds);
   const ids = new Set<string>();
   const warnings = new Set<string>();
   const accepted = [];

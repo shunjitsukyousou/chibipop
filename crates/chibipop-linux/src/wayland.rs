@@ -69,13 +69,7 @@ pub fn popup_shell_advertised(globals: &[Advertised]) -> bool {
     globals.iter().any(|g| g.interface == LAYER_SHELL.interface)
 }
 
-/// Return the lock and socket key.
-/// Without this value, no session exists to join.
-/// Do not guess which compositor owns the session.
-pub fn display_name() -> anyhow::Result<String> {
-    std::env::var("WAYLAND_DISPLAY")
-        .map_err(|_| anyhow::anyhow!("WAYLAND_DISPLAY is unset; chibipop needs a Wayland session"))
-}
+pub use crate::paths::display_name;
 
 /// Collect registry globals with one roundtrip on its own queue.
 pub fn collect_globals(conn: &Connection) -> anyhow::Result<Vec<Advertised>> {

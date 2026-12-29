@@ -150,6 +150,7 @@ fn the_binary_package_installs_a_tree_the_daemon_can_read() {
 
     let binary = root.join("stub/chibipop");
     stub_binary(&binary);
+    stub_binary(&binary.with_file_name("chibipop-ui"));
     let srcdir = root.join("src");
     let out = Command::new("bash")
         .arg(repo().join("scripts/package-linux.sh"))
@@ -177,6 +178,7 @@ fn the_binary_package_installs_a_tree_the_daemon_can_read() {
     let pkgdir = root.join("pkg");
     run_package(&pkgbuild, &srcdir, &pkgdir);
     assert_installed_tree(&pkgdir);
+    assert_eq!(0o755, mode(&pkgdir.join("usr/bin/chibipop-ui")));
 
     std::fs::remove_dir_all(&root).ok();
 }

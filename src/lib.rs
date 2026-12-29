@@ -20,6 +20,8 @@ pub mod recommended;
 pub mod select;
 pub mod search;
 pub mod settings;
+pub mod search_view;
+pub mod settings_view;
 pub mod shot;
 pub mod text;
 pub mod tracker;

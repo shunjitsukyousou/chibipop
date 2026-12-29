@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platform } from './platform';
   import { formatChordDisplay, formatShortcutFromEvent } from './layout';
 
   let { value, conflict, onChange }: {
@@ -40,6 +41,16 @@
 <svelte:window onblur={() => recording && finish()} />
 
 <div class="chord-cell">
+{#if platform.linux}
+  <input
+    type="text"
+    class:conflict
+    placeholder="ALT+F"
+    aria-label="Key combination"
+    {value}
+    onchange={(e) => onChange(e.currentTarget.value.trim())}
+  />
+{:else}
   <button
     bind:this={field}
     type="button"
@@ -53,4 +64,5 @@
     onkeyup={capture}
   >{recording ? pending || 'Recording...' : formatChordDisplay(value) || 'Record key'}</button>
   <button type="button" disabled={!value} onclick={() => onChange('')}>Clear</button>
+{/if}
 </div>

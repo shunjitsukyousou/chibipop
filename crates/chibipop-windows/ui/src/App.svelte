@@ -29,9 +29,12 @@
     reloadFromDisk,
     repairDictionaryDb,
     submitAnkiEditor,
+    linuxPointer,
+    openLink,
     takePendingSentence,
     writeEditedAnkiCard,
   } from './lib/api';
+  import { platform } from './lib/platform';
   import { TAB_GROUPS, TABS, type NavTabId } from './lib/layout';
   import type {
     Bind,
@@ -68,6 +71,19 @@
   import WordsTab from './lib/tabs/WordsTab.svelte';
 
   const MAX_LOG_CHARS = 120_000;
+  /** Linux has no backend for these pages yet. */
+  const WINDOWS_ONLY: NavTabId[] = ['game-text', 'extensions', 'frequent-words'];
+  const shown = (id: NavTabId) => !platform.linux || !WINDOWS_ONLY.includes(id);
+
+  /** WebKitGTK does not open links in the browser by itself. */
+  function followLink(e: MouseEvent) {
+    const link = (e.target as Element).closest?.('a[href]');
+    if (!platform.linux || !(link instanceof HTMLAnchorElement)) return;
+    e.preventDefault();
+    if (!/^https?:/.test(link.href)) return;
+    openLink(link.href).catch((err) => setStatus(String(err), true));
+  }
+
   const QUICK_SETUP_TABS = TABS.filter((t) => t.group === 'Quick Setup');
   const MIDDLE_GROUPS = TAB_GROUPS.filter(
     (g) => g !== 'Quick Setup' && g !== 'Search' && g !== 'Update',
@@ -96,6 +112,7 @@
   let meikiocrProgress = $state<MeikiocrProgressEvent | null>(null);
   let loadError = $state<string | null>(null);
   let pendingSentence = $state<string | null>(null);
+  let pendingQuery = $state<string | null>(null);
   let ankiDecks = $state<string[]>([]);
   let ankiModels = $state<string[]>([]);
   let ankiFields = $state<string[]>([]);
@@ -186,7 +203,24 @@
     };
   }
 
+  /** Shows text that another window sent to search. */
+  function openSearchText(value: string | null | undefined) {
+    if (!value?.trim()) return;
+    if (state?.search_only && state.initial_tab === 'dictionary-search') {
+      pendingQuery = value;
+    } else {
+      pendingSentence = value;
+      activeTab = 'sentence-search';
+    }
+  }
+
+  function closeOnEscape(e: KeyboardEvent) {
+    if (state?.search_only && !ankiEditorSession && e.key === 'Escape') handleQuit();
+  }
+
   function applyState(next: SettingsStateDto, preserveTab = true) {
+    platform.linux = next.platform === 'linux';
+    platform.ankiEditFirst = next.cfg.anki.edit_before_add;
     state = next;
     screenshotResetTargets = false;
     if (next.pending_sentence && next.pending_sentence.trim().length > 0) {
@@ -220,12 +254,7 @@
 
     refreshState(false).then(() => {
       takePendingSentence()
-        .then((s) => {
-          if (s && s.trim().length > 0) {
-            pendingSentence = s;
-            activeTab = 'sentence-search';
-          }
-        })
+        .then(openSearchText)
         .catch(() => {});
     });
 
@@ -261,8 +290,7 @@
       }),
       onOpenSentenceSearch(({ sentence }) => {
         if (sentence && sentence.trim().length > 0) {
-          pendingSentence = sentence;
-          activeTab = 'sentence-search';
+          openSearchText(sentence);
           takePendingSentence().catch(() => {});
         }
       }),
@@ -737,6 +765,12 @@
   });
 </script>
 
+<svelte:window onclick={followLink} onkeydown={closeOnEscape} />
+<svelte:document
+  onmouseenter={() => state?.search_only && linuxPointer(true)}
+  onmouseleave={() => state?.search_only && linuxPointer(false)}
+/>
+
 {#if loadError}
   <div style="padding:24px;">
     <div class="banner error">
@@ -748,6 +782,7 @@
   <div style="padding:24px;color:var(--text-secondary);">Loading Chibipop Settings...</div>
 {:else}
   <div class="app-shell">
+    {#if !state.search_only}
     <header class="app-header">
       <div class="app-title">
         <h1>Chibipop Settings</h1>
@@ -783,8 +818,10 @@
         </select>
       </div>
     </header>
+    {/if}
 
     <div class="app-body">
+      {#if !state.search_only}
       <nav class="sidebar" aria-label="Settings sections">
         <div class="nav-group">
           <div class="nav-group-title">Quick Setup</div>
@@ -809,7 +846,7 @@
         </div>
 
         {#each MIDDLE_GROUPS as group}
-          {@const groupTabs = TABS.filter((t) => t.group === group)}
+          {@const groupTabs = TABS.filter((t) => t.group === group && shown(t.id))}
           {#if groupTabs.length > 0}
             <div class="nav-group">
               <div class="nav-group-title">{group}</div>
@@ -863,13 +900,16 @@
           {/each}
         </div>
       </nav>
+      {/if}
 
       <main class="main-pane">
+        {#if !state.search_only}
         <SetupBanners
           warnings={state.setup_warnings}
           runtimeStatus={state.runtime_status}
           onNavigate={(tab) => (activeTab = tab)}
         />
+        {/if}
 
         <div class="tab-scroll">
           <div class="tab-content">
@@ -944,6 +984,8 @@
                 customHtml={state.cfg.popup.theme === 'custom' ? popupAssets.html : ''}
                 customJs={state.cfg.popup.theme === 'custom' ? popupAssets.js : ''}
                 ankiEnabled={state.cfg.anki.enabled}
+                initialQuery={pendingQuery}
+                onConsumedInitialQuery={() => (pendingQuery = null)}
               />
             {:else if activeTab === 'sentence-search'}
               <SentenceSearchTab
@@ -1124,6 +1166,7 @@
       </main>
     </div>
 
+    {#if !state.search_only}
     <FooterBar
       mode={state.mode}
       {dirty}
@@ -1134,6 +1177,7 @@
       onApply={handleApply}
       onQuit={handleQuit}
     />
+    {/if}
   </div>
 
   <CssEditorModal
