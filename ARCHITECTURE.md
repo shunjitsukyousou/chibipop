@@ -561,6 +561,8 @@ Worker: capture -> mask -> OCR -> lookup -> present --result--> Controller
 - An Apply reads its archives from `Pending::library`, not from `Library::load`, until
   `commit` or `rollback`. `Library::load` restores quarantined archives.
 - An import finds its archive by file name (`Pending::added_files`). Titles can repeat.
+- `settings_ui::fit_to_work_area` keeps the Settings window above the taskbar. The footer holds
+  **Apply** and every status message, so a window that is too tall hides both.
 - `term.freq` is a denormalized column. The hot lookup path reads it without a join.
 - Reindex is an in-place SQL transaction that must never read an archive. It runs after
   every change to strategy, order, or enabled state.
